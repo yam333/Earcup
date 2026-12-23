@@ -104,7 +104,7 @@ export component CoffeeButton inherits Rectangle {
     property <int> puffs: touch.has-hover && Ink.animate ? mod(floor(animation-tick() / 260ms), 4) : 2;
 
     accessible-role: button;
-    accessible-label: "Buy me a coffee";
+    accessible-label: "Buy me a kiwi";
     accessible-action-default => { root.clicked(); }
 
     width: 204px;
@@ -148,7 +148,7 @@ export component CoffeeButton inherits Rectangle {
         }
         word := Text {
             x: 60px;
-            text: "Buy me a coffee";
+            text: "Buy me a kiwi";
             font-family: Ink.sign;
             font-size: 17px;
             font-weight: 700;

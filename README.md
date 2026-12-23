@@ -78,14 +78,14 @@ address   start   2 bytes   mode 1  don't say it out loud
 
 Bose documents none of this. [bosectl](https://github.com/aaronsb/bosectl), [based-connect](https://github.com/Denton-L/based-connect), Blizzard by 0xkr4t0s, bossa by jeanpfs and docentYT's notes worked much of it out first.
 
-## Coffee
+## Kiwi
 
 Earcup is free. If it spared you a trip to your phone:
 
 <a href="https://buymeacoffee.com/yam333">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/coffee-dark.svg">
-    <img alt="Buy me a coffee" src="docs/coffee-light.svg">
+    <img alt="Buy me a kiwi" src="docs/coffee-light.svg">
   </picture>
 </a>
 
