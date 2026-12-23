@@ -220,8 +220,8 @@ export component Figure inherits Rectangle {
         accessible-action-set-value(text) => { if text.is-float() { root.open(round(text.to-float())); } }
         FocusScope {
             width: 0px;
-            focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
-            focus-lost(reason) => { root.ringed = false; }
+            focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
+            focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
             key-pressed(event) => {
                 if event.text == Key.RightArrow || event.text == Key.UpArrow { root.open(held.shown + 1); return accept; }
                 if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.open(held.shown - 1); return accept; }

@@ -37,8 +37,8 @@ component Tab inherits Rectangle {
     }
     keys := FocusScope {
         width: 0px;
-        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
-        focus-lost(reason) => { root.ringed = false; }
+        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
+        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
             reject

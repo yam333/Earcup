@@ -45,8 +45,8 @@ component Tick inherits Rectangle {
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
     FocusScope {
         width: 0px;
-        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
-        focus-lost(reason) => { root.ringed = false; }
+        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
+        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.toggled(!root.checked); return accept; }
             reject
@@ -95,8 +95,8 @@ component ModeLine inherits Rectangle {
             touch := TouchArea { mouse-cursor: pointer; clicked => { Headset.select-mode(root.mode.index); } }
             FocusScope {
                 width: 0px;
-                focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
-                focus-lost(reason) => { root.ringed = false; }
+                focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
+                focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
                 key-pressed(event) => {
                     if event.text == " " || event.text == "\n" { Headset.select-mode(root.mode.index); return accept; }
                     reject
