@@ -1,0 +1,23 @@
+name: How it went with my model
+description: It works, it half works, or it doesn't. All three help.
+title: "Model: "
+labels: [model]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Which Bose product?
+      description: The About page has the exact name. Leave the serial number out.
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware
+      description: Also on the About page.
+  - type: textarea
+    id: works
+    attributes:
+      label: What did you try, and what happened?
+    validations:
+      required: true

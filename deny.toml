@@ -1,0 +1,33 @@
+# Checked with `cargo deny check`.
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+ignore = [
+  { id = "RUSTSEC-2026-0441", reason = "pin-utils is finished rather than broken, and comes with Slint" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono comes with Slint, which has to replace it" },
+]
+
+[licenses]
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+  # Slint, free for desktop apps that credit it. The About page does.
+  "LicenseRef-Slint-Royalty-free-2.0",
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

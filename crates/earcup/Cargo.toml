@@ -1,0 +1,50 @@
+[package]
+name = "earcup"
+description = "Control Bose headphones from Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+build = "build.rs"
+
+[features]
+# Adds `--snapshot <file>`, which saves a picture of the window and quits.
+snapshot = ["dep:png"]
+
+[dependencies]
+bmap = { package = "earcup-bmap", path = "../bmap" }
+# The software renderer is for PCs without working graphics drivers.
+slint = { version = "1.19", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "accessibility",
+  "backend-winit",
+  "renderer-femtovg",
+  "renderer-software",
+] }
+png = { version = "0.18", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Devices_Bluetooth",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Networking_WinSock",
+  "Win32_Security",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# For the shortcuts and the folder dialog. Slint brings it in already.
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"]
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"

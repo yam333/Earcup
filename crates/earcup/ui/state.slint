@@ -1,0 +1,140 @@
+export struct Cell { label: string, percent: int }
+
+export struct ModeRow {
+    index: int,
+    name: string,
+    summary: string,
+    favorite: bool,
+    custom: bool,
+    editable: bool,
+}
+
+export struct ModeEdit {
+    index: int,
+    name: string,
+    spoken: bool,
+    custom: bool,
+    // 10 cancels the most.
+    noise: int,
+    immersive: int,
+    wind-block: bool,
+    active-sense: bool,
+    can-noise: bool,
+    can-immersive: bool,
+    can-wind-block: bool,
+    can-active-sense: bool,
+}
+
+export struct Band { id: int, name: string, value: int, minimum: int, maximum: int }
+
+export struct Device { index: int, name: string, connected: bool, is-self: bool }
+
+export struct Product { index: int, name: string, model: string, connected: bool }
+
+export enum Phase { idle, connecting, blocked, ready }
+
+// A copy of what the headphones last said. Choices are positions in the list
+// next to them, and -1 means the product does not have the setting.
+export global Headset {
+    in property <Phase> phase: idle;
+    in property <[Product]> products;
+    in property <string> connecting-to;
+
+    in property <string> name;
+    in property <string> model;
+    in property <string> firmware;
+    in property <string> serial;
+    in property <int> charge: -1;
+    in property <[Cell]> cells;
+    in property <bool> tested;
+
+    in property <string> now;
+    in property <string> now-hint;
+    // How much of the outside comes in, 0 to 10, and whether that can be set.
+    in property <int> outside;
+    in property <bool> can-open;
+
+    in property <bool> has-modes;
+    in property <[ModeRow]> modes;
+    // Goes up when any mode changes, so an open editor can catch up.
+    in property <int> revision;
+    in property <int> current-mode: -1;
+    in property <bool> can-create;
+    in property <bool> has-favorites;
+    in property <int> remember-mode: -1;
+    in property <[string]> spoken-names;
+
+    // 0 none, 1 slider, 2 off/low/high.
+    in property <int> noise-kind;
+    in property <int> noise;
+    in property <int> noise-switch;
+    in property <bool> cancelling;
+    in property <bool> has-wind-block;
+    in property <bool> wind-block;
+
+    in property <int> immersive: -1;
+    in property <bool> can-recenter;
+
+    in property <[Band]> bands;
+    in property <int> volume: -1;
+    in property <int> volume-max: 31;
+
+    in property <[string]> shortcuts;
+    in property <int> shortcut: -1;
+    in property <string> shortcut-hint;
+    in property <int> self-voice: -1;
+    in property <[string]> auto-offs;
+    in property <int> auto-off: -1;
+    in property <int> auto-pause: -1;
+    in property <int> auto-answer: -1;
+    in property <int> prompts: -1;
+    in property <int> say-battery: -1;
+    in property <[string]> languages;
+    in property <int> language: -1;
+
+    in property <int> multipoint: -1;
+    in property <bool> can-change-multipoint;
+    in property <[Device]> devices;
+    in property <bool> can-pair;
+    in property <bool> can-power-off;
+
+    callback connect(int);
+    callback release();
+    // A web page or a page of Windows Settings.
+    callback open-page(string);
+    callback select-mode(int);
+    callback favorite(int, bool);
+    callback create-mode();
+    callback delete-mode(int);
+    callback save-mode(ModeEdit);
+    pure callback edit(int) -> ModeEdit;
+    pure callback is-spoken(string) -> bool;
+    // The name as the headphones will store it.
+    pure callback fit-name(string) -> string;
+    callback set-remember-mode(bool);
+    callback set-outside(int);
+    callback set-noise(int);
+    callback set-noise-switch(int);
+    callback set-cancelling(bool);
+    callback set-wind-block(bool);
+    callback set-immersive(int);
+    callback recenter();
+    callback set-band(int, int);
+    callback set-bands(int, int, int);
+    callback set-volume(int);
+    callback set-shortcut(int);
+    callback set-self-voice(int);
+    callback set-auto-off(int);
+    callback set-auto-pause(bool);
+    callback set-auto-answer(bool);
+    callback set-prompts(bool);
+    callback set-say-battery(bool);
+    callback set-language(int);
+    callback set-multipoint(bool);
+    callback connect-device(int);
+    callback disconnect-device(int);
+    callback forget-device(int);
+    callback start-pairing();
+    callback rename(string);
+    callback power-off();
+}

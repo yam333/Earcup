@@ -1,0 +1,763 @@
+import { Ink } from "theme.slint";
+
+export component Label inherits Text {
+    font-family: Ink.sign;
+    font-size: 17px;
+    color: Ink.ink;
+    vertical-alignment: center;
+}
+
+export component Hint inherits Text {
+    font-family: Ink.text;
+    font-size: 13px;
+    color: Ink.ink;
+    wrap: word-wrap;
+}
+
+// Drawn around whatever the keyboard is on. Mouse clicks do not bring it up.
+component Ring inherits Rectangle {
+    in property <bool> shown;
+    in property <length> gap: 4px;
+    Rectangle {
+        x: -root.gap;
+        y: -root.gap;
+        width: parent.width + 2 * root.gap;
+        height: parent.height + 2 * root.gap;
+        border-radius: 5px;
+        border-width: root.shown ? 2px : 0px;
+        border-color: Ink.ink;
+    }
+}
+
+// Solid by default. `plain` is only the word, `framed` is for second thoughts.
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> plain;
+    in property <bool> framed;
+    in property <color> ink: Ink.ink;
+    in property <string> description: root.text;
+    callback clicked();
+    property <bool> ringed;
+
+    accessible-role: button;
+    accessible-label: root.description;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    height: 36px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    min-width: word.preferred-width + (root.plain ? 0px : 34px);
+    preferred-width: self.min-width;
+    max-width: self.min-width;
+    property <color> tint: root.enabled ? root.ink : root.ink.with-alpha(45%);
+
+    Rectangle {
+        y: touch.pressed ? 2px : 0px;
+        height: parent.height;
+        border-radius: 4px;
+        border-width: root.framed ? 3px : 0px;
+        border-color: root.tint;
+        background: root.plain || root.framed ? transparent : root.tint;
+        word := Text {
+            text: root.text;
+            font-family: Ink.sign;
+            font-size: 17px;
+            font-weight: 700;
+            color: root.plain || root.framed ? root.tint : Ink.paper;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if touch.has-hover: Rectangle {
+            y: parent.height / 2 + 11px;
+            width: word.preferred-width;
+            height: 2px;
+            background: word.color;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        // Takes the keyboard from a text field, which then saves what is in it.
+        // That has to happen before the click, which may close the page.
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        clicked => { root.clicked(); }
+    }
+    keys := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    Ring { shown: root.ringed; }
+}
+
+// The steam rises in sound waves.
+export component CoffeeButton inherits Rectangle {
+    callback clicked();
+    property <bool> ringed;
+    property <int> puffs: touch.has-hover && Ink.animate ? mod(floor(animation-tick() / 260ms), 4) : 2;
+
+    accessible-role: button;
+    accessible-label: "Buy me a coffee";
+    accessible-action-default => { root.clicked(); }
+
+    width: 204px;
+    height: 58px;
+    Rectangle {
+        y: touch.pressed ? 2px : 0px;
+        height: parent.height;
+        border-radius: 4px;
+        background: Ink.ink;
+        for i in 3: Path {
+            property <float> r: 7 + i * 5.5;
+            x: 8px;
+            width: 50px;
+            height: 58px;
+            viewbox-width: 50;
+            viewbox-height: 58;
+            commands: "M " + (22 - 0.766 * self.r) + " " + (31 - 0.643 * self.r)
+                + " A " + self.r + " " + self.r + " 0 0 1 " + (22 + 0.766 * self.r) + " " + (31 - 0.643 * self.r);
+            stroke: Ink.spot-on-ink;
+            stroke-width: i < root.puffs ? 3px : 1px;
+            animate stroke-width { duration: Ink.spring; easing: ease-out-back; }
+        }
+        Path {
+            x: 8px;
+            width: 50px;
+            height: 58px;
+            viewbox-width: 50;
+            viewbox-height: 58;
+            commands: "M 10 31 L 34 31 L 32 43 C 31.5 46 30 47 28 47 L 16 47 C 14 47 12.5 46 12 43 Z";
+            fill: Ink.paper;
+        }
+        Path {
+            x: 8px;
+            width: 50px;
+            height: 58px;
+            viewbox-width: 50;
+            viewbox-height: 58;
+            commands: "M 33 34 C 41 32 41 43 32 42 M 8 50.5 L 36 50.5";
+            stroke: Ink.paper;
+            stroke-width: 2.5px;
+        }
+        word := Text {
+            x: 60px;
+            text: "Buy me a coffee";
+            font-family: Ink.sign;
+            font-size: 17px;
+            font-weight: 700;
+            color: Ink.paper;
+        }
+        if touch.has-hover: Rectangle { x: 60px; y: 40px; width: word.preferred-width; height: 2px; background: Ink.paper; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        clicked => { root.clicked(); }
+    }
+    keys := FocusScope {
+        width: 0px;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    Ring { shown: root.ringed; }
+}
+
+// Asks once more in place instead of opening a dialog.
+export component CarefulButton inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> question;
+    in property <string> confirm: root.text;
+    in property <string> description: root.text;
+    in property <bool> plain;
+    callback clicked();
+    in-out property <bool> asking;
+
+    spacing: 10px;
+    horizontal-stretch: 0;
+    if !root.asking: Button {
+        text: root.text;
+        description: root.description;
+        plain: root.plain;
+        clicked => { root.asking = true; }
+    }
+    if root.asking && root.question != "": Label { text: root.question; }
+    if root.asking: Button {
+        text: root.confirm;
+        description: root.description;
+        framed: true;
+        clicked => { root.asking = false; root.clicked(); }
+    }
+    if root.asking: Button {
+        text: "Keep";
+        plain: true;
+        clicked => { root.asking = false; }
+    }
+}
+
+// A toggle lever, as on the front of an amplifier.
+component Lever inherits Rectangle {
+    in property <bool> on;
+    in property <bool> ringed;
+    width: 92px;
+    height: 36px;
+    Label {
+        x: 0px;
+        width: 34px;
+        text: root.on ? "On" : "Off";
+        font-weight: root.on ? 700 : 400;
+        horizontal-alignment: right;
+    }
+    Rectangle {
+        x: 44px;
+        width: 48px;
+        Rectangle { y: 28px; x: 2px; width: 44px; height: 5px; border-radius: 2px; background: Ink.ink; }
+        // Worked out rather than rotated: drawing without a graphics card
+        // leaves rotations out.
+        property <angle> lean: root.on ? 34deg : -34deg;
+        animate lean { duration: Ink.spring; easing: ease-out-back; }
+        property <float> tip-x: 24 + 22 * sin(self.lean);
+        property <float> tip-y: 30 - 22 * cos(self.lean);
+        Path {
+            width: 48px;
+            height: 36px;
+            viewbox-width: 48;
+            viewbox-height: 36;
+            commands: "M 24 30 L " + parent.tip-x + " " + parent.tip-y;
+            stroke: Ink.ink;
+            stroke-width: 5px;
+        }
+        Rectangle {
+            x: parent.tip-x * 1px - 7px;
+            y: parent.tip-y * 1px - 7px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: root.on ? Ink.spot : Ink.ink;
+            animate background { duration: Ink.quick; }
+        }
+        Ring { shown: root.ringed; gap: 2px; }
+    }
+}
+
+// Label, a line of dots to lead the eye, and the value.
+export component Row inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> dotted: true;
+    vertical-stretch: 0;
+    VerticalLayout {
+        padding-top: 4px;
+        padding-bottom: root.hint == "" ? 4px : 9px;
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: root.label; min-height: 36px; horizontal-stretch: 0; }
+            Text {
+                text: root.dotted ? ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . ." : "";
+                accessible-role: none;
+                font-family: Ink.sign;
+                font-size: 17px;
+                color: Ink.ink;
+                opacity: 0.6;
+                overflow: clip;
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                @children
+            }
+        }
+        if root.hint != "": Hint { text: root.hint; }
+    }
+}
+
+export component SwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    property <bool> ringed;
+
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.toggled(!root.checked); }
+
+    vertical-stretch: 0;
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        clicked => { root.toggled(!root.checked); }
+    }
+    keys := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.toggled(!root.checked); return accept; }
+            reject
+        }
+    }
+    Row {
+        label: root.label;
+        hint: root.hint;
+        opacity: root.enabled ? 1 : 0.5;
+        Lever { on: root.checked; ringed: root.ringed; }
+    }
+}
+
+// Words on a line, with a pointer that springs to the chosen one.
+export component Choice inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <length> step: 76px;
+    callback picked(int);
+    property <bool> ringed;
+
+    accessible-role: radio-group;
+    accessible-label: root.label;
+
+    width: root.step * root.options.length;
+    height: 40px;
+    opacity: root.enabled ? 1 : 0.5;
+
+    for option[index] in root.options: Rectangle {
+        property <bool> on: index == root.selected;
+        x: index * root.step;
+        width: root.step;
+        accessible-role: radio-button;
+        accessible-label: option;
+        accessible-checkable: true;
+        accessible-checked: self.on;
+        accessible-enabled: root.enabled;
+        accessible-action-default => { root.picked(index); }
+        Label {
+            y: 0px;
+            width: 100%;
+            height: 24px;
+            text: option;
+            font-weight: parent.on ? 700 : 400;
+            horizontal-alignment: center;
+        }
+        TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+            clicked => { if !parent.on { root.picked(index); } }
+        }
+    }
+    Rectangle { y: 36px; height: 2px; background: Ink.ink; }
+    Path {
+        visible: root.selected >= 0;
+        x: root.step * (max(0, root.selected) + 0.5) - 8px;
+        animate x { duration: Ink.spring; easing: ease-out-back; }
+        y: 25px;
+        width: 16px;
+        height: 11px;
+        viewbox-width: 16;
+        viewbox-height: 11;
+        commands: "M 0 0 L 16 0 L 8 11 Z";
+        fill: Ink.spot;
+    }
+    keys := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) && root.selected < root.options.length - 1 {
+                root.picked(root.selected + 1);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) && root.selected > 0 {
+                root.picked(root.selected - 1);
+                return accept;
+            }
+            reject
+        }
+    }
+    Ring { shown: root.ringed; }
+}
+
+// Shows the pointer's value while it is held, and for a moment after, so a
+// late report from the headphones cannot pull it back.
+export component Held {
+    in property <int> value;
+    in property <bool> pressed;
+    in-out property <int> own;
+    in-out property <bool> holding;
+    out property <int> shown: root.holding ? root.own : root.value;
+    width: 0px;
+    height: 0px;
+    public function put(value: int) {
+        root.own = value;
+        root.holding = true;
+        release.running = false;
+        release.running = true;
+    }
+    release := Timer {
+        interval: 700ms;
+        running: false;
+        triggered => {
+            if !root.pressed { root.holding = false; self.running = false; }
+        }
+    }
+}
+
+// A slider that looks like the scale on a tuner.
+export component Scale inherits Rectangle {
+    in property <string> label;
+    in property <int> maximum: 10;
+    in property <int> value;
+    in property <bool> enabled: true;
+    // Not on pages that scroll, where the wheel has to move the page.
+    in property <bool> wheel;
+    // A number under every this many marks.
+    in property <int> every: 5;
+    out property <int> shown: held.shown;
+    callback moved(int);
+
+    property <bool> ringed;
+    property <int> next;
+    property <length> pitch: (root.width - 20px) / max(1, root.maximum);
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.shown;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-enabled: root.enabled;
+    accessible-action-increment => { root.go(root.shown + 1); }
+    accessible-action-decrement => { root.go(root.shown - 1); }
+    accessible-action-set-value(text) => { if text.is-float() { root.go(round(text.to-float())); } }
+
+    function go(value: int) {
+        if !root.enabled { return; }
+        root.next = clamp(value, 0, root.maximum);
+        if root.next != root.shown {
+            held.put(root.next);
+            root.moved(root.next);
+        } else if touch.pressed {
+            held.put(root.next);
+        }
+    }
+
+    height: 52px;
+    min-width: 160px;
+    vertical-stretch: 0;
+    opacity: root.enabled ? 1 : 0.5;
+
+    held := Held { value: root.value; pressed: touch.pressed; }
+    for mark in root.maximum + 1: Rectangle {
+        x: 10px + mark * root.pitch - 1px;
+        y: 8px;
+        width: 2px;
+        height: mod(mark, 5) == 0 ? 20px : 11px;
+        background: Ink.ink;
+    }
+    for step in floor(root.maximum / root.every) + 1: Label {
+        x: 10px + step * root.every * root.pitch - 20px;
+        y: 30px;
+        width: 40px;
+        height: 20px;
+        text: step * root.every;
+        accessible-role: none;
+        font-size: 14px;
+        horizontal-alignment: center;
+    }
+    Rectangle {
+        x: 10px + root.shown * root.pitch - self.width / 2;
+        animate x { duration: Ink.quick; easing: ease-out-back; }
+        y: 0px;
+        width: touch.pressed ? 9px : 6px;
+        animate width { duration: Ink.quick; easing: ease-out-back; }
+        height: 31px;
+        border-radius: 3px;
+        background: Ink.spot;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        function follow() { root.go(round((self.mouse-x - 10px) / root.pitch)); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { keys.focus(); self.follow(); }
+        }
+        moved => { self.follow(); }
+        scroll-event(event) => {
+            if !root.wheel || event.delta-y == 0px { return reject; }
+            root.go(root.shown + (event.delta-y > 0px ? 1 : -1));
+            accept
+        }
+    }
+    keys := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == Key.RightArrow || event.text == Key.UpArrow { root.go(root.shown + 1); return accept; }
+            if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.go(root.shown - 1); return accept; }
+            if event.text == Key.Home { root.go(0); return accept; }
+            if event.text == Key.End { root.go(root.maximum); return accept; }
+            reject
+        }
+    }
+    Ring { shown: root.ringed; gap: 2px; }
+}
+
+// One channel of a mixing desk, 340 high: ten marks above zero, ten below.
+export component Fader inherits Rectangle {
+    in property <string> label;
+    in property <int> minimum: -10;
+    in property <int> maximum: 10;
+    in property <int> value;
+    out property <int> shown: held.shown;
+    callback moved(int);
+
+    property <bool> ringed;
+    property <int> next;
+    property <length> pitch: 270px / max(1, root.maximum - root.minimum);
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.shown;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.go(root.shown + 1); }
+    accessible-action-decrement => { root.go(root.shown - 1); }
+    accessible-action-set-value(text) => { if text.is-float() { root.go(round(text.to-float())); } }
+
+    function go(value: int) {
+        root.next = clamp(value, root.minimum, root.maximum);
+        if root.next != root.shown {
+            held.put(root.next);
+            root.moved(root.next);
+        } else if touch.pressed {
+            held.put(root.next);
+        }
+    }
+
+    height: 340px;
+    held := Held { value: root.value; pressed: touch.pressed; }
+    for mark in root.maximum - root.minimum + 1: Rectangle {
+        y: 35px + mark * root.pitch - 1px;
+        width: root.maximum == mark ? 84px : mod(mark, 5) == 0 ? 48px : 26px;
+        height: 2px;
+        background: Ink.ink;
+    }
+    Rectangle {
+        y: 35px + (root.maximum - root.shown) * root.pitch - self.height / 2;
+        animate y { duration: Ink.quick; easing: ease-out-back; }
+        width: touch.pressed ? 80px : 74px;
+        animate width { duration: Ink.quick; easing: ease-out-back; }
+        height: 30px;
+        border-radius: 5px;
+        background: Ink.ink;
+        Rectangle { width: parent.width - 20px; height: 4px; background: Ink.paper; }
+        Ring { shown: root.ringed; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function follow() { root.go(root.maximum - round((self.mouse-y - 35px) / root.pitch)); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { keys.focus(); self.follow(); }
+        }
+        moved => { self.follow(); }
+        double-clicked => { root.go(0); }
+    }
+    keys := FocusScope {
+        width: 0px;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == Key.UpArrow || event.text == Key.RightArrow { root.go(root.shown + 1); return accept; }
+            if event.text == Key.DownArrow || event.text == Key.LeftArrow { root.go(root.shown - 1); return accept; }
+            if event.text == Key.Home { root.go(0); return accept; }
+            reject
+        }
+    }
+}
+
+// The value itself is the button. It opens a list printed in reverse.
+export component Dropdown inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected: -1;
+    in property <string> label;
+    in property <string> shown: root.selected >= 0 && root.selected < root.options.length ? root.options[root.selected] : "";
+    callback picked(int);
+
+    property <bool> ringed;
+    // The row the mouse or the keyboard is on while the list is open.
+    property <int> at: -1;
+    function open() {
+        root.at = root.selected;
+        list.show();
+    }
+    // A long list ends in half a row, to show that it goes on.
+    property <length> list-height: root.options.length > 8 ? 267px : root.options.length * 34px + 12px;
+
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.shown;
+    accessible-expandable: true;
+    accessible-expanded: list.is-open;
+    accessible-action-expand => { root.open(); }
+
+    width: word.preferred-width + 22px;
+    height: 36px;
+    word := Label { x: 0px; text: root.shown; font-weight: 700; }
+    Path {
+        x: parent.width - 13px;
+        width: 12px;
+        height: 8px;
+        viewbox-width: 12;
+        viewbox-height: 8;
+        commands: "M 0 0 L 12 0 L 6 8 Z";
+        fill: Ink.ink;
+    }
+    if touch.has-hover: Rectangle { x: 0px; y: 29px; width: word.preferred-width; height: 2px; background: Ink.ink; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        clicked => { root.open(); }
+    }
+    keys := FocusScope {
+        width: 0px;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.open(); return accept; }
+            if event.text == Key.DownArrow && root.selected < root.options.length - 1 {
+                root.picked(root.selected + 1);
+                return accept;
+            }
+            if event.text == Key.UpArrow && root.selected > 0 { root.picked(root.selected - 1); return accept; }
+            reject
+        }
+    }
+    Ring { shown: root.ringed; }
+
+    list := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 2px;
+        width: 220px;
+        height: root.list-height;
+        Rectangle {
+            background: Ink.ink;
+            border-radius: 4px;
+            FocusScope {
+                init => { self.focus(); rows.reveal(); }
+                key-pressed(event) => {
+                    if event.text == Key.DownArrow && root.at < root.options.length - 1 { root.at += 1; rows.reveal(); return accept; }
+                    if event.text == Key.UpArrow && root.at > 0 { root.at -= 1; rows.reveal(); return accept; }
+                    if event.text == Key.Escape { list.close(); return accept; }
+                    if event.text == " " || event.text == "\n" {
+                        if root.at >= 0 { root.picked(root.at); }
+                        list.close();
+                        return accept;
+                    }
+                    accept
+                }
+            }
+            rows := Flickable {
+                y: 6px;
+                height: parent.height - 12px;
+                content-height: root.options.length * 34px;
+                // Scrolls just far enough to show the row the keyboard is on.
+                function reveal() {
+                    if root.at >= 0 {
+                        self.content-y = clamp(self.content-y, self.height - (root.at + 1) * 34px, -root.at * 34px);
+                    }
+                }
+                for option[index] in root.options: Rectangle {
+                    y: index * 34px;
+                    height: 34px;
+                    property <bool> on: index == root.at;
+                    background: self.on ? Ink.paper : transparent;
+                    accessible-role: list-item;
+                    accessible-label: option;
+                    accessible-action-default => { root.picked(index); list.close(); }
+                    Path {
+                        visible: index == root.selected;
+                        x: 12px;
+                        width: 8px;
+                        height: 12px;
+                        viewbox-width: 8;
+                        viewbox-height: 12;
+                        commands: "M 0 0 L 8 6 L 0 12 Z";
+                        fill: parent.on ? Ink.ink : Ink.paper;
+                    }
+                    Label {
+                        x: 30px;
+                        width: parent.width - 40px;
+                        text: option;
+                        font-weight: index == root.selected ? 700 : 400;
+                        color: parent.on ? Ink.ink : Ink.paper;
+                        overflow: elide;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        changed has-hover => { if self.has-hover { root.at = index; } }
+                        clicked => { root.picked(index); list.close(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component TextField inherits Rectangle {
+    in property <string> label;
+    in-out property <string> text <=> input.text;
+    out property <bool> editing: input.has-focus;
+    callback accepted(string);
+    callback edited(string);
+
+    width: 180px;
+    height: 36px;
+    clip: true;
+    Rectangle { y: parent.height - self.height; height: input.has-focus ? 5px : 3px; background: Ink.ink; }
+    input := TextInput {
+        x: 2px;
+        width: parent.width - 4px;
+        height: 30px;
+        y: 0px;
+        font-family: Ink.sign;
+        font-size: 17px;
+        font-weight: 700;
+        color: Ink.ink;
+        selection-background-color: Ink.ink;
+        selection-foreground-color: Ink.paper;
+        single-line: true;
+        vertical-alignment: center;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        accepted => { root.accepted(self.text); }
+        edited => { root.edited(self.text); }
+    }
+}

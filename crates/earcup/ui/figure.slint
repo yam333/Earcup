@@ -1,0 +1,279 @@
+import { Ink } from "theme.slint";
+import { Held } from "controls.slint";
+
+component Art inherits Path {
+    in property <float> k: 1;
+    x: 0px;
+    y: 0px;
+    width: 580px * self.k;
+    height: 460px * self.k;
+    viewbox-width: 580;
+    viewbox-height: 460;
+    stroke: Ink.ink;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+}
+
+component Disc inherits Rectangle {
+    in property <length> cx;
+    in property <length> cy;
+    x: self.cx - self.width / 2;
+    y: self.cy - self.height / 2;
+    height: self.width;
+    border-radius: self.width / 2;
+}
+
+// A speaker cabinet around a middle point. At size 0 it is the part that
+// lights up in an earcup. Its corners are worked out one by one, since drawing
+// without a graphics card leaves rotations out.
+component Speaker inherits Rectangle {
+    in property <float> k;
+    in property <float> cx;
+    in property <float> cy;
+    in property <float> size;
+    in property <angle> lean;
+    property <float> w: 6 + root.size * 26;
+    property <float> h: 26 + root.size * 17;
+    property <float> s: sin(root.lean);
+    property <float> c: cos(root.lean);
+    pure function at(x: float, y: float) -> string {
+        return (root.cx + x * root.c - y * root.s) + " " + (root.cy + x * root.s + y * root.c) + " ";
+    }
+    // Discs sit on the line down the middle.
+    pure function x-of(y: float) -> length { return (root.cx - y * root.s) * root.k * 1px; }
+    pure function y-of(y: float) -> length { return (root.cy + y * root.c) * root.k * 1px; }
+
+    Art {
+        k: root.k;
+        fill: Ink.spot;
+        stroke-width: 0px;
+        commands: "M " + root.at(5 - root.w, -root.h) + "L " + root.at(root.w - 5, -root.h)
+            + "Q " + root.at(root.w, -root.h) + root.at(root.w, 5 - root.h) + "L " + root.at(root.w, root.h - 5)
+            + "Q " + root.at(root.w, root.h) + root.at(root.w - 5, root.h) + "L " + root.at(5 - root.w, root.h)
+            + "Q " + root.at(-root.w, root.h) + root.at(-root.w, root.h - 5) + "L " + root.at(-root.w, 5 - root.h)
+            + "Q " + root.at(-root.w, -root.h) + root.at(5 - root.w, -root.h) + "Z";
+    }
+    property <float> tweeter: 9 + 8 * root.size - root.h;
+    property <float> woofer: 33 + 21 * root.size - root.h;
+    Disc { cx: root.x-of(root.tweeter); cy: root.y-of(root.tweeter); width: 16px * root.k * root.size; background: Ink.paper; }
+    Disc { cx: root.x-of(root.woofer); cy: root.y-of(root.woofer); width: 42px * root.k * root.size; background: Ink.paper; }
+    Disc { cx: root.x-of(root.woofer); cy: root.y-of(root.woofer); width: 26px * root.k * root.size; background: Ink.spot; }
+    Disc { cx: root.x-of(root.woofer); cy: root.y-of(root.woofer); width: 10px * root.k * root.size; background: Ink.paper; }
+}
+
+// A listener from behind, facing two speakers. Ten waves on each side show how
+// much of the outside comes in. The speakers show where the sound sits: in the
+// earcups, standing in the room, or on a hoop that turns with the head.
+//
+// Both can be dragged. Drawn on a sheet of 580 by 460, enlarged by `k`.
+export component Figure inherits Rectangle {
+    in property <float> k: 1;
+    in property <int> outside;
+    // Only some modes let you set how much comes through.
+    in property <bool> loose;
+    // 0 off, 1 still, 2 motion, -1 when the product cannot do it.
+    in property <int> immersive: -1;
+    in property <bool> away;
+    in property <bool> searching;
+    // How far the headphones are held above the head.
+    in property <float> lift;
+    out property <int> shown: held.shown;
+    callback opened(int);
+    callback placed(int);
+
+    property <int> at: root.away ? 0 : max(0, root.immersive);
+    property <int> next;
+    property <bool> ringed;
+    // While searching, one wave after the other runs in.
+    property <int> sweep: root.searching && Ink.animate ? mod(floor(animation-tick() / 90ms), 14) : -1;
+
+    width: 580px * root.k;
+    height: 460px * root.k;
+
+    function open(value: int) {
+        if !root.loose { return; }
+        root.next = clamp(value, 0, 10);
+        if root.next != held.shown {
+            held.put(root.next);
+            root.opened(root.next);
+        } else if touch.pressed {
+            held.put(root.next);
+        }
+    }
+    held := Held { value: root.outside; pressed: touch.pressed; }
+
+    property <float> out: root.at == 0 ? 82 : root.at == 1 ? 158 : 128;
+    property <float> up: root.at == 0 ? 0 : root.at == 1 ? 168 : 150;
+    property <angle> lean: root.at == 2 ? 30deg : 0deg;
+    property <float> size: root.at == 0 ? 0 : 1;
+    animate out, up, lean, size { duration: Ink.slow; easing: ease-out-back; }
+
+    // The shelf the speakers stand on, and the hoop they hang from.
+    Art {
+        k: root.k;
+        commands: "M 84 140 L 496 140";
+        stroke-width: 6px * root.k;
+        opacity: root.at == 1 ? 1 : 0;
+        animate opacity { duration: Ink.quick; }
+    }
+    Art {
+        k: root.k;
+        commands: "M 130 176 C 160 80 230 62 290 62 C 350 62 420 80 450 176";
+        stroke-width: 6px * root.k;
+        opacity: root.at == 2 ? 1 : 0;
+        animate opacity { duration: Ink.quick; }
+    }
+
+    for i in 10: Rectangle {
+        property <bool> lit: root.away ? i == root.sweep : i < held.shown;
+        property <float> r: 238 - i * 12;
+        property <float> dx: self.r * 0.921;
+        property <float> dy: self.r * 0.39;
+        Art {
+            k: root.k;
+            commands: "M " + (290 - parent.dx) + " " + (262 - parent.dy) + " A " + parent.r + " " + parent.r + " 0 0 0 " + (290 - parent.dx) + " " + (262 + parent.dy)
+                + " M " + (290 + parent.dx) + " " + (262 - parent.dy) + " A " + parent.r + " " + parent.r + " 0 0 1 " + (290 + parent.dx) + " " + (262 + parent.dy);
+            stroke-width: (parent.lit ? 6px : 1px) * root.k;
+            opacity: parent.lit ? 1 : 0.55;
+            animate stroke-width { duration: Ink.spring; easing: ease-out-back; }
+        }
+    }
+
+    if root.lift > 0: Art {
+        k: root.k;
+        commands: "M 230 244 C 215 231 203 243 206 261 C 208 277 217 291 230 285 Z M 350 244 C 365 231 377 243 374 261 C 372 277 363 291 350 285 Z";
+        fill: Ink.paper;
+        stroke-width: 5px * root.k;
+    }
+    // Shirt, neck, and hair combed down from the crown.
+    Art {
+        k: root.k;
+        commands: "M 254 366 C 250 372 226 374 206 379 C 172 387 156 396 152 412 L 428 412 C 424 396 408 387 374 379 C 354 374 330 372 326 366 C 318 384 262 384 254 366 Z";
+        fill: Ink.ink;
+        stroke-width: 3px * root.k;
+    }
+    Art {
+        k: root.k;
+        commands: "M 262 318 L 262 352 C 262 362 256 366 250 368 C 262 390 318 390 330 368 C 324 366 318 362 318 352 L 318 318 Z";
+        fill: Ink.paper;
+        stroke-width: 5px * root.k;
+    }
+    Art {
+        k: root.k;
+        commands: "M 290 180 C 334 180 354 210 354 250 C 354 290 342 316 326 334 C 318 343 312 336 304 344 C 298 350 282 350 276 344 C 268 336 262 343 254 334 C 238 316 226 290 226 250 C 226 210 246 180 290 180 Z";
+        fill: Ink.ink;
+        stroke-width: 5px * root.k;
+    }
+    Art {
+        k: root.k;
+        commands: "M 284 218 C 262 214 242 236 240 262 M 284 224 C 262 226 250 252 252 296 M 286 230 C 270 244 262 276 268 320 M 290 232 C 284 258 280 292 284 334 M 296 230 C 306 246 304 292 300 332 M 298 226 C 320 242 322 282 316 318 M 298 220 C 326 228 334 256 330 294 M 296 214 C 318 210 338 226 342 258 M 288 212 C 274 200 252 206 244 224 M 292 210 C 304 196 324 200 334 216";
+        stroke: Ink.paper;
+        stroke-width: 2.5px * root.k;
+    }
+    // Headband and cups.
+    Art { k: root.k; y: -root.lift * 1px * root.k; commands: "M 207 236 C 203 130 377 130 373 236"; stroke-width: 17px * root.k; }
+    Art { k: root.k; y: -root.lift * 1px * root.k; commands: "M 211 206 C 222 140 358 140 369 206"; stroke: Ink.paper; stroke-width: 2.5px * root.k; }
+    for side in [-1, 1]: Rectangle {
+        x: (290px + side * 82px - 21px) * root.k;
+        y: (216px - root.lift * 1px) * root.k;
+        width: 42px * root.k;
+        height: 92px * root.k;
+        border-radius: 17px * root.k;
+        background: Ink.ink;
+        Rectangle { width: 20px * root.k; height: 62px * root.k; border-radius: 10px * root.k; background: Ink.paper; }
+    }
+
+    if !root.away: Rectangle {
+        for side in [-1, 1]: Speaker {
+            k: root.k;
+            cx: 290 + side * root.out;
+            cy: 262 - root.up - root.lift;
+            size: root.size;
+            lean: side * root.lean;
+        }
+    }
+
+    // The grips on the last wave that gets through.
+    for side in [-1, 1]: Rectangle {
+        property <float> r: 250 - held.shown * 12;
+        animate r { duration: Ink.quick; easing: ease-out-back; }
+        x: (290px + side * self.r * 1px) * root.k - self.width / 2;
+        y: 262px * root.k - self.height / 2;
+        width: !root.loose || root.away ? 0px : root.ringed || touch.on-waves ? 34px : 26px;
+        height: self.width;
+        animate width { duration: Ink.quick; easing: ease-out-back; }
+        border-radius: self.width / 2;
+        background: Ink.paper;
+        border-width: root.loose && !root.away ? 6px : 0px;
+        border-color: Ink.ink;
+    }
+
+    if root.loose && !root.away: Rectangle {
+        accessible-role: slider;
+        accessible-label: "How much of the outside you hear";
+        accessible-value: held.shown;
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 10;
+        accessible-value-step: 1;
+        accessible-action-increment => { root.open(held.shown + 1); }
+        accessible-action-decrement => { root.open(held.shown - 1); }
+        accessible-action-set-value(text) => { if text.is-float() { root.open(round(text.to-float())); } }
+        FocusScope {
+            width: 0px;
+            focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+            focus-lost(reason) => { root.ringed = false; }
+            key-pressed(event) => {
+                if event.text == Key.RightArrow || event.text == Key.UpArrow { root.open(held.shown + 1); return accept; }
+                if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.open(held.shown - 1); return accept; }
+                reject
+            }
+        }
+    }
+
+    touch := TouchArea {
+        // Where the pointer is, measured from the middle of the head.
+        property <float> px: abs((self.mouse-x / root.k - 290px) / 1px);
+        property <float> py: (self.mouse-y / root.k - 262px) / 1px;
+        out property <bool> on-waves: (self.has-hover && !self.pressed && self.near-waves) || self.holding-waves;
+        property <bool> near-waves: root.loose && self.px > 108 && abs(self.py) < 100;
+        property <bool> near-speakers: root.immersive >= 0
+            && abs(self.px - root.out) < (root.at == 0 ? 24 : 42) && abs(self.py + root.up) < 50;
+        property <bool> holding-waves;
+        property <bool> holding-speakers;
+        property <int> put;
+        enabled: !root.away;
+        mouse-cursor: self.holding-waves || self.holding-speakers ? grabbing
+            : self.near-waves || self.near-speakers ? grab : default;
+        function follow() {
+            if self.holding-waves {
+                root.open(round((250 - self.px) / 12));
+            }
+            if self.holding-speakers {
+                root.next = self.py > -80 ? 0 : self.px > 143 ? 1 : 2;
+                if root.next != self.put {
+                    self.put = root.next;
+                    root.placed(root.next);
+                }
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    self.put = root.immersive;
+                    self.holding-speakers = self.near-speakers;
+                    self.holding-waves = self.near-waves && !self.near-speakers;
+                    if self.holding-waves { self.follow(); }
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    self.holding-waves = false;
+                    self.holding-speakers = false;
+                }
+            }
+        }
+        moved => { self.follow(); }
+        scroll-event(event) => {
+            if !root.loose || event.delta-y == 0px { return reject; }
+            root.open(held.shown + (event.delta-y > 0px ? 1 : -1));
+            accept
+        }
+    }
+}

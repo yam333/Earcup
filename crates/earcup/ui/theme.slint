@@ -1,0 +1,51 @@
+import { Palette } from "std-widgets.slint";
+
+struct Sheet { bright: color, deep: color, spot: color, spot-dark: color }
+
+// Every mode is printed on its own sheet: one paper, one ink, and a second ink
+// that is only used for your own audio. In the dark the same sheet is printed
+// the other way round.
+export global Ink {
+    in property <bool> animate: true;
+    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    // For taking pictures.
+    public function use(dark: bool) {
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+        root.dark = dark;
+    }
+
+    // Bahnschrift is the DIN lettering that ships with Windows.
+    out property <string> sign: "Bahnschrift";
+    out property <string> text: "Segoe UI";
+
+    out property <duration> quick: root.animate ? 180ms : 0ms;
+    out property <duration> spring: root.animate ? 320ms : 0ms;
+    out property <duration> slow: root.animate ? 460ms : 0ms;
+
+    // The last one is for when nothing is connected.
+    in property <int> sheet: 8;
+    property <[Sheet]> sheets: [
+        { bright: #93bfae, deep: #0f2f2a, spot: #b3221a, spot-dark: #ff7d5e },
+        { bright: #ffd23e, deep: #2a1b3d, spot: #cf2f1b, spot-dark: #ff7a4d },
+        { bright: #ff8b61, deep: #3b0f22, spot: #1f2f9a, spot-dark: #8fa8ff },
+        { bright: #8db4f2, deep: #101f48, spot: #a30f45, spot-dark: #ff86a8 },
+        { bright: #f2a5c6, deep: #3c1035, spot: #14603d, spot-dark: #7fdba6 },
+        { bright: #b9c75c, deep: #25300e, spot: #a02a1c, spot-dark: #ff9a6b },
+        { bright: #bba8ee, deep: #26154c, spot: #96271b, spot-dark: #ffb45e },
+        { bright: #5fc6c6, deep: #07323a, spot: #8e1d4f, spot-dark: #ff9ac0 },
+        { bright: #c3c9c6, deep: #22282a, spot: #8a2f1d, spot-dark: #ff9a78 },
+    ];
+    property <Sheet> now: root.sheets[clamp(root.sheet, 0, 8)];
+    out property <color> next-paper: root.dark ? root.now.deep : root.now.bright;
+    out property <color> next-ink: root.dark ? root.now.bright : root.now.deep;
+    out property <color> next-spot: root.dark ? root.now.spot-dark : root.now.spot;
+
+    // The second ink on a block of the first.
+    out property <color> spot-on-ink: root.dark ? root.now.spot : root.now.spot-dark;
+
+    // What is on screen. The window moves these towards the ones above.
+    in-out property <color> paper: self.next-paper;
+    in-out property <color> ink: self.next-ink;
+    in-out property <color> spot: self.next-spot;
+}

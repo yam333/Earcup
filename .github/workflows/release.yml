@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag has to match the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo test --workspace --locked
+      - run: cargo build --release --locked
+      - name: Collect the files
+        run: |
+          mkdir out
+          cp target/release/earcup.exe out/Earcup.exe
+          cp target/release/earcup.exe out/Earcup-Setup.exe
+          cd out && sha256sum *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: out/*.exe
+      - name: Publish
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "Earcup ${GITHUB_REF_NAME#v}" --notes-file .github/release.md --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,622 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Ink } from "theme.slint";
+import { Headset, ModeRow, ModeEdit, Phase } from "state.slint";
+import { Button, CarefulButton, Choice, CoffeeButton, Dropdown, Fader, Hint, Label, Row, Scale, SwitchRow, TextField } from "controls.slint";
+
+component Gap inherits Rectangle {
+    in property <length> size: 24px;
+    height: root.size;
+    vertical-stretch: 0;
+}
+
+component Tick inherits Rectangle {
+    in property <bool> checked;
+    in property <string> label;
+    in property <color> ink: Ink.ink;
+    in property <color> paper: Ink.paper;
+    callback toggled(bool);
+    property <bool> ringed;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    width: 54px;
+    if root.ringed: Rectangle { width: 36px; height: 36px; border-radius: 6px; border-width: 2px; border-color: root.ink; }
+    Rectangle {
+        width: 26px;
+        height: 26px;
+        border-radius: 3px;
+        border-width: touch.has-hover ? 4px : 3px;
+        border-color: root.ink;
+        background: root.checked ? root.ink : transparent;
+        Path {
+            visible: root.checked;
+            width: root.checked ? 16px : 4px;
+            animate width { duration: Ink.quick; easing: ease-out-back; }
+            height: self.width * 0.8;
+            viewbox-width: 14;
+            viewbox-height: 11;
+            commands: "M 1 6 L 5 10 L 13 1";
+            stroke: root.paper;
+            stroke-width: 3.5px;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
+    FocusScope {
+        width: 0px;
+        focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+        focus-lost(reason) => { root.ringed = false; }
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" { root.toggled(!root.checked); return accept; }
+            reject
+        }
+    }
+}
+
+component ModeLine inherits Rectangle {
+    in property <ModeRow> mode;
+    in property <bool> on;
+    callback edit();
+    property <bool> ringed;
+    property <color> ink: root.on ? Ink.paper : Ink.ink;
+    height: 66px;
+    vertical-stretch: 0;
+
+    // Ink runs in from the left when the mode is chosen.
+    Rectangle {
+        x: 0px;
+        width: root.on ? root.width : 0px;
+        animate width { duration: Ink.spring; easing: ease-out; }
+        background: Ink.ink;
+    }
+    if !root.on: Rectangle { y: parent.height - 2px; height: 2px; background: Ink.ink; }
+    if root.ringed: Rectangle { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 10px; border-width: 2px; border-color: root.ink; border-radius: 4px; }
+    HorizontalLayout {
+        Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: radio-button;
+            accessible-label: root.mode.name;
+            accessible-description: root.mode.summary;
+            accessible-checkable: true;
+            accessible-checked: root.on;
+            accessible-action-default => { Headset.select-mode(root.mode.index); }
+            Label {
+                x: root.on || touch.has-hover ? 14px : 0px;
+                animate x { duration: Ink.spring; easing: ease-out-back; }
+                width: parent.width - 16px;
+                text: root.mode.name;
+                font-size: 38px;
+                font-weight: 700;
+                letter-spacing: -0.8px;
+                color: root.ink;
+                overflow: elide;
+            }
+            touch := TouchArea { mouse-cursor: pointer; clicked => { Headset.select-mode(root.mode.index); } }
+            FocusScope {
+                width: 0px;
+                focus-gained(reason) => { root.ringed = reason == FocusReason.tab-navigation; }
+                focus-lost(reason) => { root.ringed = false; }
+                key-pressed(event) => {
+                    if event.text == " " || event.text == "\n" { Headset.select-mode(root.mode.index); return accept; }
+                    reject
+                }
+            }
+        }
+        if root.mode.editable: VerticalLayout {
+            alignment: center;
+            padding-right: 8px;
+            Button {
+                text: "Edit";
+                description: "Edit " + root.mode.name;
+                plain: true;
+                ink: root.ink;
+                clicked => { root.edit(); }
+            }
+        }
+        if Headset.has-favorites: Tick {
+            checked: root.mode.favorite;
+            label: root.mode.name + " on the button";
+            ink: root.ink;
+            paper: root.on ? Ink.ink : Ink.paper;
+            toggled(on) => { Headset.favorite(root.mode.index, on); }
+        }
+    }
+}
+
+component NoiseScale inherits VerticalLayout {
+    in property <string> title: "Noise cancelling";
+    in property <int> value;
+    in property <bool> enabled: true;
+    callback moved(int);
+    padding-top: 8px;
+    padding-bottom: 8px;
+    HorizontalLayout {
+        Label { text: root.title; }
+        Rectangle { horizontal-stretch: 1; }
+        Label { text: scale.shown; font-weight: 700; }
+    }
+    scale := Scale {
+        label: "Noise cancelling";
+        value: root.value;
+        every: 1;
+        enabled: root.enabled;
+        moved(value) => { root.moved(value); }
+    }
+    HorizontalLayout {
+        Hint { text: "Hear everything"; horizontal-stretch: 1; }
+        Hint { text: "Block it out"; horizontal-alignment: right; horizontal-stretch: 1; }
+    }
+}
+
+component NoiseNow inherits VerticalLayout {
+    alignment: start;
+    if Headset.has-modes: Label { text: "Right now"; font-size: 24px; font-weight: 700; }
+    if Headset.has-modes: Hint { text: "These change what you hear until you switch modes. To keep them, edit a mode instead."; }
+    if Headset.noise-kind == 2: Row {
+        label: "Noise cancelling";
+        Choice {
+            label: "Noise cancelling level";
+            options: ["Off", "Low", "High"];
+            selected: Headset.noise-switch;
+            picked(index) => { Headset.set-noise-switch(index); }
+        }
+    }
+    if Headset.noise-kind == 1: SwitchRow {
+        label: "Noise cancelling";
+        checked: Headset.cancelling;
+        toggled(on) => { Headset.set-cancelling(on); }
+    }
+    if Headset.noise-kind == 1: NoiseScale {
+        title: "Level";
+        value: Headset.noise;
+        enabled: Headset.cancelling && !(Headset.has-wind-block && Headset.wind-block);
+        moved(value) => { Headset.set-noise(value); }
+    }
+    if Headset.has-wind-block: SwitchRow {
+        label: "Wind Block";
+        hint: "Cuts rumble outdoors. Uses full noise cancelling while it's on.";
+        checked: Headset.wind-block;
+        toggled(on) => { Headset.set-wind-block(on); }
+    }
+}
+
+component ModeEditor inherits VerticalLayout {
+    in-out property <ModeEdit> mode;
+    callback done();
+    alignment: start;
+    property <int> revision: Headset.revision;
+    changed revision => { root.mode = Headset.edit(root.mode.index); }
+    property <string> fitted;
+
+    function save() { Headset.save-mode(root.mode); }
+    // Returns the name that is kept.
+    function set-name(name: string) -> string {
+        root.fitted = Headset.fit-name(name);
+        if root.fitted != "" && root.fitted != root.mode.name {
+            root.mode.name = root.fitted;
+            root.save();
+        }
+        root.mode.spoken = Headset.is-spoken(root.mode.name);
+        return root.mode.name;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        Button { text: "\u{2039} All modes"; description: "Back to all modes"; plain: true; clicked => { root.done(); } }
+    }
+    Gap { size: 8px; }
+    if !root.mode.custom: Label { text: root.mode.name; font-size: 38px; font-weight: 700; letter-spacing: -0.8px; }
+    if root.mode.custom: Row {
+        label: "Name";
+        dotted: false;
+        hint: root.mode.spoken ? "The headphones say this name when you switch with the button."
+            : "The headphones have no recording of this name. Pick one from the list to hear it.";
+        HorizontalLayout {
+            spacing: 6px;
+            field := TextField {
+                width: 210px;
+                label: "Mode name";
+                init => { self.text = root.mode.name; }
+                edited(text) => { root.mode.spoken = Headset.is-spoken(text); }
+                accepted(text) => { self.text = root.set-name(text); }
+                changed editing => { if !self.editing { self.text = root.set-name(self.text); } }
+            }
+            Dropdown {
+                label: "Names the headphones can say";
+                options: Headset.spoken-names;
+                shown: "";
+                picked(index) => {
+                    field.text = root.set-name(Headset.spoken-names[index]);
+                }
+            }
+        }
+    }
+    if root.mode.can-noise: NoiseScale {
+        value: root.mode.noise;
+        enabled: !root.mode.wind-block;
+        moved(value) => { root.mode.noise = value; root.save(); }
+    }
+    if root.mode.can-wind-block: SwitchRow {
+        label: "Wind Block";
+        hint: "Cuts rumble outdoors. Uses full noise cancelling while it's on.";
+        checked: root.mode.wind-block;
+        toggled(on) => {
+            root.mode.wind-block = on;
+            if on { root.mode.noise = 10; }
+            root.save();
+        }
+    }
+    if root.mode.can-immersive: Row {
+        label: "Immersive audio";
+        dotted: false;
+        Choice {
+            label: "Immersive audio in this mode";
+            options: ["Off", "Still", "Motion"];
+            selected: root.mode.immersive;
+            picked(index) => { root.mode.immersive = index; root.save(); }
+        }
+    }
+    if root.mode.can-active-sense: SwitchRow {
+        label: "ActiveSense";
+        hint: "Lets the outside in, and turns it down when something loud goes past.";
+        checked: root.mode.active-sense;
+        toggled(on) => { root.mode.active-sense = on; root.save(); }
+    }
+    if root.mode.custom: Gap { size: 16px; }
+    if root.mode.custom: HorizontalLayout {
+        alignment: start;
+        CarefulButton {
+            text: "Delete mode";
+            question: "Delete it?";
+            confirm: "Delete";
+            clicked => { Headset.delete-mode(root.mode.index); root.done(); }
+        }
+    }
+}
+
+export component ModesPage inherits VerticalLayout {
+    in-out property <int> editing: -1;
+    alignment: start;
+
+    if root.editing >= 0: ModeEditor {
+        init => { self.mode = Headset.edit(root.editing); }
+        done => { root.editing = -1; }
+    }
+    if root.editing < 0 && Headset.has-modes: VerticalLayout {
+        alignment: start;
+        for mode in Headset.modes: ModeLine {
+            mode: mode;
+            on: mode.index == Headset.current-mode;
+            edit => { root.editing = mode.index; }
+        }
+        if Headset.has-favorites: Gap { size: 12px; }
+        if Headset.has-favorites: Hint { text: "Hold the headphones' button to step through the ticked modes."; }
+        Gap { size: 10px; }
+        if Headset.remember-mode >= 0: SwitchRow {
+            label: "Start in the last mode used";
+            hint: "Otherwise they start in the first ticked mode.";
+            checked: Headset.remember-mode == 1;
+            toggled(on) => { Headset.set-remember-mode(on); }
+        }
+        if Headset.can-create: HorizontalLayout {
+            padding-top: 12px;
+            alignment: start;
+            Button { text: "New mode"; clicked => { Headset.create-mode(); } }
+        }
+        if Headset.noise-kind > 0: Gap { size: 30px; }
+    }
+    if root.editing < 0 && Headset.noise-kind > 0: NoiseNow {}
+}
+
+export component TonePage inherits VerticalLayout {
+    alignment: start;
+    property <int> bass: Headset.bands.length == 3 ? Headset.bands[0].value : 0;
+    property <int> mid: Headset.bands.length == 3 ? Headset.bands[1].value : 0;
+    property <int> treble: Headset.bands.length == 3 ? Headset.bands[2].value : 0;
+    property <float> a: root.bass;
+    property <float> b: root.mid;
+    property <float> c: root.treble;
+    animate a, b, c { duration: Ink.quick; easing: ease-out-back; }
+    pure function height-of(value: float) -> float { return 35 + (10 - value) * 13.5; }
+
+    desk := Rectangle {
+        height: 412px;
+        property <length> column: self.width / max(1, Headset.bands.length);
+        // What it does to your audio, printed under the channels.
+        if Headset.bands.length == 3: Path {
+            y: 40px;
+            height: 340px;
+            // One unit is a sixth of the width: a channel sits on 1, 3 and 5.
+            property <float> u: self.width / 6px;
+            property <float> l: root.height-of(root.a);
+            property <float> m: root.height-of(root.b);
+            property <float> h: root.height-of(root.c);
+            viewbox-width: self.width / 1px;
+            viewbox-height: 340;
+            clip: true;
+            fill: Ink.spot;
+            commands: "M 0 340 L 0 " + self.l + " L " + self.u + " " + self.l
+                + " C " + 2 * self.u + " " + self.l + " " + 2 * self.u + " " + self.m + " " + 3 * self.u + " " + self.m
+                + " C " + 4 * self.u + " " + self.m + " " + 4 * self.u + " " + self.h + " " + 5 * self.u + " " + self.h
+                + " L " + 6 * self.u + " " + self.h + " L " + 6 * self.u + " 340 Z";
+        }
+        for band[index] in Headset.bands: Rectangle {
+            x: index * desk.column;
+            width: desk.column;
+            Label {
+                y: 0px;
+                width: 100%;
+                height: 34px;
+                text: (fader.shown > 0 ? "+" : fader.shown < 0 ? "\u{2212}" : "") + abs(fader.shown);
+                font-size: 30px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            fader := Fader {
+                y: 40px;
+                label: band.name;
+                minimum: band.minimum;
+                maximum: band.maximum;
+                value: band.value;
+                moved(value) => { Headset.set-band(band.id, value); }
+            }
+            Label { y: 386px; width: 100%; height: 26px; text: band.name; horizontal-alignment: center; }
+        }
+    }
+    Gap { size: 12px; }
+    if Headset.bands.length == 3: HorizontalLayout {
+        alignment: center;
+        Choice {
+            step: min(94px, root.width / 5);
+            label: "Ready-made settings";
+            options: ["Flat", "+ Bass", "\u{2212} Bass", "+ Treble", "\u{2212} Treble"];
+            selected: root.mid != 0 ? -1
+                : root.treble == 0 ? (root.bass == 0 ? 0 : root.bass == 6 ? 1 : root.bass == -6 ? 2 : -1)
+                : root.bass != 0 ? -1 : root.treble == 6 ? 3 : root.treble == -6 ? 4 : -1;
+            picked(index) => {
+                Headset.set-bands(index == 1 ? 6 : index == 2 ? -6 : 0, 0, index == 3 ? 6 : index == 4 ? -6 : 0);
+            }
+        }
+    }
+    Gap { size: 10px; }
+    Hint { text: "Double-click a fader to set it back to zero."; horizontal-alignment: center; }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    alignment: start;
+    if Headset.shortcut >= 0: Row {
+        label: "Shortcut";
+        hint: Headset.shortcut-hint;
+        Dropdown {
+            label: "Shortcut";
+            options: Headset.shortcuts;
+            selected: Headset.shortcut;
+            picked(index) => { Headset.set-shortcut(index); }
+        }
+    }
+    if Headset.auto-off >= 0: Row {
+        label: "Turn off when idle";
+        Dropdown {
+            label: "Turn off when idle";
+            options: Headset.auto-offs;
+            selected: Headset.auto-off;
+            picked(index) => { Headset.set-auto-off(index); }
+        }
+    }
+    if Headset.auto-pause >= 0: SwitchRow {
+        label: "Pause when you take them off";
+        checked: Headset.auto-pause == 1;
+        toggled(on) => { Headset.set-auto-pause(on); }
+    }
+    if Headset.auto-answer >= 0: SwitchRow {
+        label: "Answer calls by putting them on";
+        checked: Headset.auto-answer == 1;
+        toggled(on) => { Headset.set-auto-answer(on); }
+    }
+    if Headset.prompts >= 0: SwitchRow {
+        label: "Voice prompts";
+        checked: Headset.prompts == 1;
+        toggled(on) => { Headset.set-prompts(on); }
+    }
+    if Headset.say-battery >= 0: SwitchRow {
+        label: "Say the battery level at start";
+        checked: Headset.say-battery == 1;
+        toggled(on) => { Headset.set-say-battery(on); }
+    }
+    if Headset.language >= 0 && Headset.languages.length > 1: Row {
+        label: "Prompt language";
+        Dropdown {
+            label: "Prompt language";
+            options: Headset.languages;
+            selected: Headset.language;
+            picked(index) => { Headset.set-language(index); }
+        }
+    }
+    if Headset.can-recenter: Row {
+        label: "Immersive audio";
+        hint: "Put them on, look straight ahead and press the button.";
+        Button { text: "Set front"; description: "Set the front for immersive audio"; clicked => { Headset.recenter(); } }
+    }
+    if Headset.self-voice >= 0: Gap { size: 14px; }
+    if Headset.self-voice >= 0: Label { text: "Self Voice"; }
+    if Headset.self-voice >= 0: Hint { text: "How much of yourself you hear on calls."; }
+    if Headset.self-voice >= 0: Gap { size: 10px; }
+    if Headset.self-voice >= 0: HorizontalLayout {
+        alignment: start;
+        Choice {
+            step: min(110px, root.width / 4);
+            label: "Self Voice";
+            options: ["Off", "Low", "Medium", "High"];
+            selected: Headset.self-voice;
+            picked(index) => { Headset.set-self-voice(index); }
+        }
+    }
+}
+
+export component DevicesPage inherits VerticalLayout {
+    alignment: start;
+    for device in Headset.devices: line := Row {
+        property <bool> removing;
+        label: device.name;
+        dotted: !device.is-self;
+        hint: device.is-self ? "Connected, this PC" : device.connected ? "Connected" : "Not connected";
+        HorizontalLayout {
+            spacing: 16px;
+            if !device.is-self && !line.removing: Button {
+                text: device.connected ? "Disconnect" : "Connect";
+                description: self.text + " " + device.name;
+                clicked => {
+                    if device.connected { Headset.disconnect-device(device.index); } else { Headset.connect-device(device.index); }
+                }
+            }
+            if !device.is-self: CarefulButton {
+                text: "Remove";
+                description: "Remove " + device.name;
+                plain: true;
+                asking <=> line.removing;
+                clicked => { Headset.forget-device(device.index); }
+            }
+        }
+    }
+    if Headset.can-pair: HorizontalLayout {
+        padding-top: 12px;
+        alignment: start;
+        Button { text: "Pair another device"; clicked => { Headset.start-pairing(); } }
+    }
+    if Headset.multipoint >= 0: Gap {}
+    if Headset.multipoint >= 0: SwitchRow {
+        label: "Stay connected to two devices";
+        hint: Headset.can-change-multipoint ? "Turning this off drops one of them." : "This model always does.";
+        enabled: Headset.can-change-multipoint;
+        checked: Headset.multipoint == 1;
+        toggled(on) => { Headset.set-multipoint(on); }
+    }
+    if Headset.products.length > 1: Row {
+        label: "Another Bose product";
+        hint: "This one stays connected to Windows.";
+        Button { text: "Switch"; description: "Switch to another Bose product"; clicked => { Headset.release(); } }
+    }
+}
+
+export component AboutPage inherits VerticalLayout {
+    in property <string> version;
+    alignment: start;
+    Row {
+        label: "Name";
+        dotted: false;
+        hint: "What other devices see when they connect.";
+        HorizontalLayout {
+            spacing: 10px;
+            field := TextField {
+                width: 170px;
+                label: "Name of the headphones";
+                init => { self.text = Headset.name; }
+                accepted(text) => { Headset.rename(text); }
+            }
+            Button { text: "Rename"; enabled: field.text != Headset.name; clicked => { Headset.rename(field.text); } }
+        }
+    }
+    Row { label: "Model"; Label { text: Headset.model; font-weight: 700; } }
+    Row {
+        label: "Firmware";
+        hint: "Updates still need the Bose app on a phone.";
+        Label { text: Headset.firmware; font-weight: 700; }
+    }
+    if Headset.serial != "": Row {
+        label: "Serial number";
+        serial := Rectangle {
+            property <bool> shown;
+            width: self.shown ? number.preferred-width + 2px : 60px;
+            height: 36px;
+            if !self.shown: Button { x: parent.width - self.width; text: "Show"; plain: true; description: "Show the serial number"; clicked => { serial.shown = true; } }
+            number := TextInput {
+                visible: serial.shown;
+                text: Headset.serial;
+                read-only: true;
+                single-line: true;
+                font-family: Ink.sign;
+                font-size: 17px;
+                font-weight: 700;
+                color: Ink.ink;
+                selection-background-color: Ink.ink;
+                selection-foreground-color: Ink.paper;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if Headset.can-power-off: HorizontalLayout {
+        padding-top: 12px;
+        alignment: start;
+        CarefulButton {
+            text: "Turn off headphones";
+            question: "Turn them off?";
+            confirm: "Turn off";
+            clicked => { Headset.power-off(); }
+        }
+    }
+    Gap { size: 28px; }
+    HorizontalLayout {
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Label { text: "Earcup " + root.version; font-size: 24px; font-weight: 700; }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    height: 28px;
+                    text: "Source code and help";
+                    plain: true;
+                    clicked => { Headset.open-page("https://github.com/yam333/earcup"); }
+                }
+            }
+        }
+        CoffeeButton { clicked => { Headset.open-page("https://buymeacoffee.com/yam333"); } }
+    }
+    Gap { size: 10px; }
+    Hint {
+        text: "Free and open source, under the MIT license. Everything stays between this PC and your headphones: there is no account and nothing is sent anywhere."
+            + (Headset.tested ? "" : "\n\nThis model hasn't been tested yet. What you see here is what the headphones say they can do.")
+            + "\n\nNot made by or connected with Bose. Bose, QuietComfort and ActiveSense are trademarks of Bose Corporation.";
+    }
+    Gap { size: 14px; }
+    HorizontalLayout {
+        alignment: start;
+        AboutSlint { width: 130px; height: 62px; }
+    }
+}
+
+// In place of the pages while there is nothing to control.
+export component WaitingPage inherits VerticalLayout {
+    alignment: start;
+    for product in Headset.products: Rectangle {
+        height: 78px;
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label { text: product.name; font-size: 30px; font-weight: 700; letter-spacing: -0.5px; overflow: elide; }
+                Hint { text: product.model; overflow: elide; wrap: no-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: Headset.phase == Phase.blocked ? "Try now" : "Connect";
+                    description: self.text + ", " + product.name;
+                    clicked => { Headset.connect(product.index); }
+                }
+            }
+        }
+        Rectangle { y: parent.height - 2px; height: 2px; background: Ink.ink; }
+    }
+    HorizontalLayout {
+        padding-top: 18px;
+        alignment: start;
+        Button {
+            text: "Windows Bluetooth settings";
+            plain: Headset.products.length > 0;
+            clicked => { Headset.open-page("ms-settings:bluetooth"); }
+        }
+    }
+}

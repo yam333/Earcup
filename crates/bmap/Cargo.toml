@@ -1,0 +1,11 @@
+[package]
+name = "earcup-bmap"
+description = "Encoding and decoding for the control protocol used by Bose headphones, earbuds and speakers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "bmap"
