@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bluetooth;
+#[cfg(test)]
+mod clicks;
 mod demo;
 mod desktop;
 mod headset;
@@ -16,7 +18,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slint::ComponentHandle;
+use slint::{CloseRequestResponse, ComponentHandle, Timer};
 
 use session::{Command, Event, Radio, Session};
 use view::{App, Ink, View};
@@ -65,6 +67,17 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     });
     let worker = thread::spawn(move || session.run());
+
+    app.window().on_close_requested({
+        let weak = app.as_weak();
+        move || {
+            // A name that is still being typed gets saved first.
+            weak.unwrap().invoke_finish_typing();
+            let weak = weak.clone();
+            Timer::single_shot(Duration::from_millis(30), move || weak.unwrap().hide().unwrap());
+            CloseRequestResponse::KeepWindowShown
+        }
+    });
 
     #[cfg(feature = "snapshot")]
     snapshot::arrange(&app);

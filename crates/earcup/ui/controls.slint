@@ -1,4 +1,5 @@
 import { Ink } from "theme.slint";
+import { Headset } from "state.slint";
 
 export component Label inherits Text {
     font-family: Ink.sign;
@@ -14,9 +15,43 @@ export component Hint inherits Text {
     wrap: word-wrap;
 }
 
+// Whether the last thing used was the keyboard, and where in the window it is.
+export global Keyboard {
+    in-out property <bool> used;
+    in-out property <Point> at;
+    in-out property <length> reach;
+    in-out property <int> moves;
+}
+
+// The part of a control that takes the keys. Whatever is put in its place can
+// take over the keyboard too, and then `ringed` stays on.
+export component Keys inherits FocusScope {
+    out property <bool> ringed;
+    // Not on a page that scrolls.
+    in property <bool> fixed;
+    width: 0px;
+    public function take() {
+        Keyboard.used = false;
+        self.focus();
+    }
+    capture-key-pressed(event) => { Keyboard.used = true; reject }
+    focus-gained(reason) => {
+        if reason == FocusReason.window-activation { return; }
+        if reason == FocusReason.tab-navigation { Keyboard.used = true; }
+        self.ringed = Keyboard.used;
+        if self.ringed && !self.fixed {
+            Keyboard.at = self.absolute-position;
+            Keyboard.reach = self.height;
+            Keyboard.moves += 1;
+        }
+    }
+    focus-lost(reason) => { if reason != FocusReason.window-activation { self.ringed = false; } }
+}
+
 // Drawn around whatever the keyboard is on. Mouse clicks do not bring it up.
-component Ring inherits Rectangle {
+export component Ring inherits Rectangle {
     in property <bool> shown;
+    in property <color> ink: Ink.ink;
     in property <length> gap: 4px;
     Rectangle {
         x: -root.gap;
@@ -24,21 +59,25 @@ component Ring inherits Rectangle {
         width: parent.width + 2 * root.gap;
         height: parent.height + 2 * root.gap;
         border-radius: 5px;
-        border-width: root.shown ? 2px : 0px;
-        border-color: Ink.ink;
+        border-width: root.shown ? 3px : 0px;
+        border-color: root.ink;
     }
 }
 
-// Solid by default. `plain` is only the word, `framed` is for second thoughts.
+// Solid by default. `plain` is only the word.
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     in property <bool> plain;
-    in property <bool> framed;
     in property <color> ink: Ink.ink;
     in property <string> description: root.text;
     callback clicked();
-    property <bool> ringed;
+    forward-focus: keys;
+
+    // A click right after the word changed was meant for the last one.
+    changed text => { fresh.start(); fresh.restart(); }
+    fresh := Timer { interval: 500ms; running: false; triggered => { self.stop(); } }
+    function press() { if !fresh.running { root.clicked(); } }
 
     accessible-role: button;
     accessible-label: root.description;
@@ -57,15 +96,13 @@ export component Button inherits Rectangle {
         y: touch.pressed ? 2px : 0px;
         height: parent.height;
         border-radius: 4px;
-        border-width: root.framed ? 3px : 0px;
-        border-color: root.tint;
-        background: root.plain || root.framed ? transparent : root.tint;
+        background: root.plain ? transparent : root.tint;
         word := Text {
             text: root.text;
             font-family: Ink.sign;
             font-size: 17px;
             font-weight: 700;
-            color: root.plain || root.framed ? root.tint : Ink.paper;
+            color: root.plain ? root.tint : Ink.paper;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -81,26 +118,22 @@ export component Button inherits Rectangle {
         mouse-cursor: pointer;
         // Takes the keyboard from a text field, which then saves what is in it.
         // That has to happen before the click, which may close the page.
-        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
-        clicked => { root.clicked(); }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.take(); } }
+        clicked => { root.press(); }
     }
-    keys := FocusScope {
-        width: 0px;
+    keys := Keys {
         enabled: root.enabled;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
         key-pressed(event) => {
-            if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
+            if event.text == " " || event.text == "\n" { root.press(); return accept; }
             reject
         }
     }
-    Ring { shown: root.ringed; }
+    Ring { shown: keys.ringed; gap: root.plain ? 6px : 4px; ink: root.ink; }
 }
 
 // The steam rises in sound waves.
 export component CoffeeButton inherits Rectangle {
     callback clicked();
-    property <bool> ringed;
     property <int> puffs: touch.has-hover && Ink.animate ? mod(floor(animation-tick() / 260ms), 4) : 2;
 
     accessible-role: button;
@@ -158,19 +191,16 @@ export component CoffeeButton inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
-        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.take(); } }
         clicked => { root.clicked(); }
     }
-    keys := FocusScope {
-        width: 0px;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
+    keys := Keys {
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
             reject
         }
     }
-    Ring { shown: root.ringed; }
+    Ring { shown: keys.ringed; }
 }
 
 // Asks once more in place instead of opening a dialog.
@@ -182,10 +212,17 @@ export component CarefulButton inherits HorizontalLayout {
     in property <bool> plain;
     callback clicked();
     in-out property <bool> asking;
+    // The keyboard goes to the safe answer, and back when one was given.
+    property <bool> answered;
+    function answer() {
+        root.answered = Keyboard.used;
+        root.asking = false;
+    }
 
     spacing: 10px;
     horizontal-stretch: 0;
     if !root.asking: Button {
+        init => { if root.answered { root.answered = false; self.focus(); } }
         text: root.text;
         description: root.description;
         plain: root.plain;
@@ -195,13 +232,13 @@ export component CarefulButton inherits HorizontalLayout {
     if root.asking: Button {
         text: root.confirm;
         description: root.description;
-        framed: true;
-        clicked => { root.asking = false; root.clicked(); }
+        clicked => { root.answer(); root.clicked(); }
     }
     if root.asking: Button {
         text: "Keep";
         plain: true;
-        clicked => { root.asking = false; }
+        init => { if Keyboard.used { self.focus(); } }
+        clicked => { root.answer(); }
     }
 }
 
@@ -292,7 +329,6 @@ export component SwitchRow inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     callback toggled(bool);
-    property <bool> ringed;
 
     accessible-role: switch;
     accessible-label: root.label;
@@ -306,14 +342,11 @@ export component SwitchRow inherits Rectangle {
     TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.take(); } }
         clicked => { root.toggled(!root.checked); }
     }
-    keys := FocusScope {
-        width: 0px;
+    keys := Keys {
         enabled: root.enabled;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.toggled(!root.checked); return accept; }
             reject
@@ -323,7 +356,7 @@ export component SwitchRow inherits Rectangle {
         label: root.label;
         hint: root.hint;
         opacity: root.enabled ? 1 : 0.5;
-        Lever { on: root.checked; ringed: root.ringed; }
+        Lever { on: root.checked; ringed: keys.ringed; }
     }
 }
 
@@ -335,7 +368,6 @@ export component Choice inherits Rectangle {
     in property <bool> enabled: true;
     in property <length> step: 76px;
     callback picked(int);
-    property <bool> ringed;
 
     accessible-role: radio-group;
     accessible-label: root.label;
@@ -365,7 +397,7 @@ export component Choice inherits Rectangle {
         TouchArea {
             enabled: root.enabled;
             mouse-cursor: pointer;
-            pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+            pointer-event(event) => { if event.kind == PointerEventKind.down { keys.take(); } }
             clicked => { if !parent.on { root.picked(index); } }
         }
     }
@@ -382,11 +414,8 @@ export component Choice inherits Rectangle {
         commands: "M 0 0 L 16 0 L 8 11 Z";
         fill: Ink.spot;
     }
-    keys := FocusScope {
-        width: 0px;
+    keys := Keys {
         enabled: root.enabled;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
         key-pressed(event) => {
             if (event.text == Key.RightArrow || event.text == Key.DownArrow) && root.selected < root.options.length - 1 {
                 root.picked(root.selected + 1);
@@ -396,10 +425,15 @@ export component Choice inherits Rectangle {
                 root.picked(root.selected - 1);
                 return accept;
             }
+            if event.text == Key.Home && root.selected != 0 { root.picked(0); return accept; }
+            if event.text == Key.End && root.selected != root.options.length - 1 {
+                root.picked(root.options.length - 1);
+                return accept;
+            }
             reject
         }
     }
-    Ring { shown: root.ringed; }
+    Ring { shown: keys.ringed; }
 }
 
 // Shows the pointer's value while it is held, and for a moment after, so a
@@ -415,8 +449,7 @@ export component Held {
     public function put(value: int) {
         root.own = value;
         root.holding = true;
-        release.running = false;
-        release.running = true;
+        release.start(); release.restart();
     }
     release := Timer {
         interval: 700ms;
@@ -440,7 +473,6 @@ export component Scale inherits Rectangle {
     out property <int> shown: held.shown;
     callback moved(int);
 
-    property <bool> ringed;
     property <int> next;
     property <length> pitch: (root.width - 20px) / max(1, root.maximum);
 
@@ -504,7 +536,7 @@ export component Scale inherits Rectangle {
         mouse-cursor: pointer;
         function follow() { root.go(round((self.mouse-x - 10px) / root.pitch)); }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { keys.focus(); self.follow(); }
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { keys.take(); self.follow(); }
         }
         moved => { self.follow(); }
         scroll-event(event) => {
@@ -513,11 +545,8 @@ export component Scale inherits Rectangle {
             accept
         }
     }
-    keys := FocusScope {
-        width: 0px;
+    keys := Keys {
         enabled: root.enabled;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
         key-pressed(event) => {
             if event.text == Key.RightArrow || event.text == Key.UpArrow { root.go(root.shown + 1); return accept; }
             if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.go(root.shown - 1); return accept; }
@@ -526,7 +555,7 @@ export component Scale inherits Rectangle {
             reject
         }
     }
-    Ring { shown: root.ringed; gap: 2px; }
+    Ring { shown: keys.ringed; gap: 2px; }
 }
 
 // One channel of a mixing desk, 340 high: ten marks above zero, ten below.
@@ -538,7 +567,6 @@ export component Fader inherits Rectangle {
     out property <int> shown: held.shown;
     callback moved(int);
 
-    property <bool> ringed;
     property <int> next;
     property <length> pitch: 270px / max(1, root.maximum - root.minimum);
 
@@ -579,25 +607,24 @@ export component Fader inherits Rectangle {
         border-radius: 5px;
         background: Ink.ink;
         Rectangle { width: parent.width - 20px; height: 4px; background: Ink.paper; }
-        Ring { shown: root.ringed; }
+        Ring { shown: keys.ringed; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
         function follow() { root.go(root.maximum - round((self.mouse-y - 35px) / root.pitch)); }
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { keys.focus(); self.follow(); }
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { keys.take(); self.follow(); }
         }
         moved => { self.follow(); }
         double-clicked => { root.go(0); }
     }
-    keys := FocusScope {
-        width: 0px;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
+    keys := Keys {
         key-pressed(event) => {
             if event.text == Key.UpArrow || event.text == Key.RightArrow { root.go(root.shown + 1); return accept; }
             if event.text == Key.DownArrow || event.text == Key.LeftArrow { root.go(root.shown - 1); return accept; }
-            if event.text == Key.Home { root.go(0); return accept; }
+            if event.text == Key.Home { root.go(root.minimum); return accept; }
+            if event.text == Key.End { root.go(root.maximum); return accept; }
+            if event.text == "0" { root.go(0); return accept; }
             reject
         }
     }
@@ -611,7 +638,6 @@ export component Dropdown inherits Rectangle {
     in property <string> shown: root.selected >= 0 && root.selected < root.options.length ? root.options[root.selected] : "";
     callback picked(int);
 
-    property <bool> ringed;
     // The row the mouse or the keyboard is on while the list is open.
     property <int> at: -1;
     function open() {
@@ -643,13 +669,10 @@ export component Dropdown inherits Rectangle {
     if touch.has-hover: Rectangle { x: 0px; y: 29px; width: word.preferred-width; height: 2px; background: Ink.ink; }
     touch := TouchArea {
         mouse-cursor: pointer;
-        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.take(); } }
         clicked => { root.open(); }
     }
-    keys := FocusScope {
-        width: 0px;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
+    keys := Keys {
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.open(); return accept; }
             if event.text == Key.DownArrow && root.selected < root.options.length - 1 {
@@ -660,7 +683,7 @@ export component Dropdown inherits Rectangle {
             reject
         }
     }
-    Ring { shown: root.ringed; }
+    Ring { shown: keys.ringed; }
 
     list := PopupWindow {
         x: root.width - self.width;
@@ -675,6 +698,8 @@ export component Dropdown inherits Rectangle {
                 key-pressed(event) => {
                     if event.text == Key.DownArrow && root.at < root.options.length - 1 { root.at += 1; rows.reveal(); return accept; }
                     if event.text == Key.UpArrow && root.at > 0 { root.at -= 1; rows.reveal(); return accept; }
+                    if event.text == Key.Home { root.at = 0; rows.reveal(); return accept; }
+                    if event.text == Key.End { root.at = root.options.length - 1; rows.reveal(); return accept; }
                     if event.text == Key.Escape { list.close(); return accept; }
                     if event.text == " " || event.text == "\n" {
                         if root.at >= 0 { root.picked(root.at); }
@@ -735,6 +760,9 @@ export component TextField inherits Rectangle {
     in property <string> label;
     in-out property <string> text <=> input.text;
     out property <bool> editing: input.has-focus;
+    // How many bytes fit, and whether something was just left out for that.
+    in property <int> limit: 1000;
+    out property <bool> full;
     callback accepted(string);
     callback edited(string);
 
@@ -743,10 +771,16 @@ export component TextField inherits Rectangle {
     clip: true;
     Rectangle { y: parent.height - self.height; height: input.has-focus ? 5px : 3px; background: Ink.ink; }
     input := TextInput {
-        x: 2px;
-        width: parent.width - 4px;
+        // Slides along so that the end being typed stays in sight.
+        property <length> slid;
+        x: min(2px, max(parent.width - self.width - 2px, self.slid));
+        width: max(parent.width - 4px, self.preferred-width + 4px);
         height: 30px;
         y: 0px;
+        cursor-position-changed(at) => {
+            if at.x + self.slid < 2px { self.slid = 2px - at.x; }
+            else if at.x + self.slid > parent.width - 6px { self.slid = parent.width - 6px - at.x; }
+        }
         font-family: Ink.sign;
         font-size: 17px;
         font-weight: 700;
@@ -758,6 +792,10 @@ export component TextField inherits Rectangle {
         accessible-role: text-input;
         accessible-label: root.label;
         accepted => { root.accepted(self.text); }
-        edited => { root.edited(self.text); }
+        edited => {
+            root.full = Headset.clip(self.text, root.limit) != self.text;
+            if root.full { self.text = Headset.clip(self.text, root.limit); }
+            root.edited(self.text);
+        }
     }
 }

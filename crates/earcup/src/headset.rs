@@ -181,6 +181,11 @@ impl Headset {
         self.modes.iter().find(|m| m.is_free_slot())
     }
 
+    /// Two of them, with something to touch where headphones have a button.
+    pub fn is_earbuds(&self) -> bool {
+        self.battery.iter().any(|b| matches!(b.part, Part::Left | Part::Right))
+    }
+
     /// The level in `[1.5]` can be read almost everywhere, but products with
     /// modes refuse to have it written, apart from the first QC Earbuds.
     pub fn noise_control(&self) -> Option<NoiseControl> {
@@ -204,10 +209,14 @@ impl Headset {
     /// From 0, everything outside is cancelled, to 10, everything comes in.
     pub fn openness(&self) -> Option<u8> {
         if let Some(live) = self.live {
-            return Some(if live.cancelling { live.openness } else { 7 });
+            return Some(match live {
+                Live { wind_block: true, .. } => 0,
+                Live { cancelling: false, .. } => 7,
+                _ => live.openness,
+            });
         }
         if let Some(mode) = self.current().filter(|m| m.understood) {
-            return Some(mode.openness);
+            return Some(if mode.wind_block { 0 } else { mode.openness });
         }
         if let Some(level) = self.noise_level {
             let step = level.step as u16 * 10 / (level.steps as u16 - 1);

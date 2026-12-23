@@ -502,9 +502,89 @@ mod tests {
             says(&inbox, at::BATTERY, &[10, 255, 255, 0]);
             inbox.send(Event::Closed(inbox.link));
             let gone = std::iter::from_fn(|| updates.recv_timeout(Duration::from_secs(1)).ok())
-                .any(|update| matches!(update, Update::Phase(Phase::Idle(_))));
+                .any(|update| matches!(update, Update::Phase(Phase::Lost(_))));
             assert!(gone, "still shown as connected");
         }
+    }
+
+    #[test]
+    fn a_mode_picked_elsewhere_brings_its_noise_level() {
+        let (hand_over, inboxes) = mpsc::channel();
+        let (commands, updates) = watch(Box::new(Puppet { inner: DemoRadio::new("earbuds"), inbox: hand_over }));
+        let rig = Rig { commands, updates };
+        let inbox = inboxes.recv().unwrap();
+        rig.settle();
+        // The level on screen is out of date the moment the mode changes.
+        rig.after(Command::SetOpenness(9));
+        says(&inbox, at::LIVE, &[3, 0, 0, 0, 1]);
+        assert_eq!(rig.settle().openness(), Some(3));
+        says(&inbox, at::CURRENT_MODE, &[1]);
+        let headset = rig.settle();
+        assert_eq!((headset.current_mode, headset.openness()), (Some(1), Some(9)));
+    }
+
+    /// Switched on while the PC is still waiting for them to answer.
+    struct Late {
+        inner: DemoRadio,
+        tries: usize,
+    }
+
+    impl Radio for Late {
+        fn find(&mut self) -> Vec<Found> {
+            let mut found = self.inner.find();
+            found[0].connected = self.tries > 0;
+            found
+        }
+        fn attempts(&self) -> usize {
+            1
+        }
+        fn open(&mut self, device: &Found, attempt: usize, inbox: Inbox) -> io::Result<Box<dyn Link>> {
+            self.tries += 1;
+            if self.tries == 1 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.inner.open(device, attempt, inbox)
+        }
+    }
+
+    #[test]
+    fn headphones_that_come_on_late_are_not_called_busy() {
+        let (commands, updates) = watch(Box::new(Late { inner: DemoRadio::new("ultra"), tries: 0 }));
+        commands.send(Event::Ui(Command::Connect(1))).unwrap();
+        let seen: Vec<Update> = std::iter::from_fn(|| updates.recv_timeout(Duration::from_secs(1)).ok()).collect();
+        assert!(seen.contains(&Update::Phase(Phase::Ready)));
+        assert!(!seen.iter().any(|update| matches!(update, Update::Phase(Phase::Blocked(_)) | Update::Notice(_))));
+    }
+
+    #[test]
+    fn says_when_they_do_not_answer() {
+        struct Off(DemoRadio);
+        impl Radio for Off {
+            fn find(&mut self) -> Vec<Found> {
+                self.0.find()
+            }
+            fn attempts(&self) -> usize {
+                1
+            }
+            fn open(&mut self, _: &Found, _: usize, _: Inbox) -> io::Result<Box<dyn Link>> {
+                Err(io::ErrorKind::TimedOut.into())
+            }
+        }
+        let (commands, updates) = watch(Box::new(Off(DemoRadio::new("away"))));
+        commands.send(Event::Ui(Command::Connect(1))).unwrap();
+        let mut seen = std::iter::from_fn(|| updates.recv_timeout(Duration::from_secs(1)).ok());
+        assert!(seen.any(|update| matches!(update, Update::Notice(text) if text.starts_with("Living room"))));
+    }
+
+    #[test]
+    fn wind_block_and_noise_cancelling_go_together() {
+        let (rig, _) = start("earbuds");
+        rig.after(Command::SetCancelling(false));
+        let live = rig.after(Command::SetWindBlock(true)).live.unwrap();
+        assert!(live.wind_block && live.cancelling);
+        let headset = rig.after(Command::SetCancelling(false));
+        assert!(!headset.live.unwrap().wind_block);
+        assert_eq!(headset.openness(), Some(7));
     }
 
     #[test]

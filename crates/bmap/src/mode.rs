@@ -150,7 +150,7 @@ pub fn fit_name(name: &str) -> &str {
 }
 
 /// Cuts at a character boundary so a name never ends in half a letter.
-pub(crate) fn clip(text: &str, max: usize) -> &str {
+pub fn clip(text: &str, max: usize) -> &str {
     let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
         end -= 1;

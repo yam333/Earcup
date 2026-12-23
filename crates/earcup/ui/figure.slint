@@ -1,5 +1,5 @@
 import { Ink } from "theme.slint";
-import { Held } from "controls.slint";
+import { Held, Keys, Ring } from "controls.slint";
 
 component Art inherits Path {
     in property <float> k: 1;
@@ -218,16 +218,21 @@ export component Figure inherits Rectangle {
         accessible-action-increment => { root.open(held.shown + 1); }
         accessible-action-decrement => { root.open(held.shown - 1); }
         accessible-action-set-value(text) => { if text.is-float() { root.open(round(text.to-float())); } }
-        FocusScope {
-            width: 0px;
-            focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-            focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
+        x: 40px * root.k;
+        y: 150px * root.k;
+        width: 500px * root.k;
+        height: 224px * root.k;
+        Keys {
+            changed ringed => { root.ringed = self.ringed; }
             key-pressed(event) => {
                 if event.text == Key.RightArrow || event.text == Key.UpArrow { root.open(held.shown + 1); return accept; }
                 if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.open(held.shown - 1); return accept; }
+                if event.text == Key.Home { root.open(0); return accept; }
+                if event.text == Key.End { root.open(10); return accept; }
                 reject
             }
         }
+        Ring { shown: root.ringed; }
     }
 
     touch := TouchArea {

@@ -31,7 +31,7 @@ export struct Device { index: int, name: string, connected: bool, is-self: bool 
 
 export struct Product { index: int, name: string, model: string, connected: bool }
 
-export enum Phase { idle, connecting, blocked, ready }
+export enum Phase { idle, connecting, lost, blocked, ready }
 
 // A copy of what the headphones last said. Choices are positions in the list
 // next to them, and -1 means the product does not have the setting.
@@ -47,6 +47,7 @@ export global Headset {
     in property <int> charge: -1;
     in property <[Cell]> cells;
     in property <bool> tested;
+    in property <bool> earbuds;
 
     in property <string> now;
     in property <string> now-hint;
@@ -60,6 +61,8 @@ export global Headset {
     in property <int> revision;
     in property <int> current-mode: -1;
     in property <bool> can-create;
+    // There is room for modes of your own, but all of it is taken.
+    in property <bool> modes-full;
     in property <bool> has-favorites;
     in property <int> remember-mode: -1;
     in property <[string]> spoken-names;
@@ -109,6 +112,8 @@ export global Headset {
     callback save-mode(ModeEdit);
     pure callback edit(int) -> ModeEdit;
     pure callback is-spoken(string) -> bool;
+    // As much of a text as fits in this many bytes.
+    pure callback clip(string, int) -> string;
     // The name as the headphones will store it.
     pure callback fit-name(string) -> string;
     callback set-remember-mode(bool);

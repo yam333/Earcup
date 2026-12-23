@@ -1,6 +1,6 @@
 import { Ink } from "theme.slint";
 import { Headset, Phase, Cell, ModeRow, ModeEdit, Band, Device, Product } from "state.slint";
-import { Choice, Hint, Label, Scale } from "controls.slint";
+import { Choice, Hint, Keyboard, Keys, Label, Scale } from "controls.slint";
 import { Figure } from "figure.slint";
 import { ModesPage, TonePage, SettingsPage, DevicesPage, AboutPage, WaitingPage } from "pages.slint";
 
@@ -12,7 +12,6 @@ component Tab inherits Rectangle {
     in property <string> description: root.text;
     in property <bool> on;
     callback clicked();
-    property <bool> ringed;
     accessible-role: tab;
     accessible-label: root.description;
     accessible-item-selected: root.on;
@@ -21,10 +20,16 @@ component Tab inherits Rectangle {
     width: word.preferred-width + 18px;
     border-radius: 4px;
     background: root.on ? Ink.ink : transparent;
-    border-width: root.ringed && !root.on ? 2px : 0px;
-    border-color: Ink.ink;
+    init => { if root.on && Keyboard.used { keys.focus(); } }
     word := Label { text: root.text; font-size: 18px; color: root.on ? Ink.paper : Ink.ink; }
-    if (touch.has-hover && !root.on) || (root.ringed && root.on): Rectangle {
+    if keys.ringed: Rectangle {
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: 2px;
+        border-width: 3px;
+        border-color: word.color;
+    }
+    if touch.has-hover && !root.on && !keys.ringed: Rectangle {
         y: 28px;
         width: word.preferred-width;
         height: 2px;
@@ -32,13 +37,11 @@ component Tab inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
-        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.focus(); } }
+        pointer-event(event) => { if event.kind == PointerEventKind.down { keys.take(); } }
         clicked => { root.clicked(); }
     }
-    keys := FocusScope {
-        width: 0px;
-        focus-gained(reason) => { if reason != FocusReason.window-activation { root.ringed = reason == FocusReason.tab-navigation; } }
-        focus-lost(reason) => { if reason != FocusReason.window-activation { root.ringed = false; } }
+    keys := Keys {
+        fixed: true;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" { root.clicked(); return accept; }
             reject
@@ -89,14 +92,17 @@ export component App inherits Window {
 
     public function show-notice(text: string) {
         root.notice = text;
-        fade.running = false;
-        fade.running = text != "";
+        if text != "" { fade.start(); fade.restart(); } else { fade.stop(); }
     }
     fade := Timer {
-        interval: 6s;
+        interval: 8s;
         running: false;
-        triggered => { root.notice = ""; self.running = false; }
+        triggered => { root.notice = ""; self.stop(); }
     }
+
+    // Takes the keyboard from a name being typed, which saves it.
+    public function finish-typing() { nobody.focus(); }
+    nobody := FocusScope { width: 0px; focus-on-tab-navigation: false; }
 
     property <bool> ready: Headset.phase == Phase.ready;
     property <length> left: min(max(560px, root.width * 0.56), 860px);
@@ -143,8 +149,9 @@ export component App inherits Window {
             font-size: 15px;
             text: root.ready ? Headset.now-hint
                 : Headset.phase == Phase.connecting ? "Reaching " + Headset.connecting-to + ". This takes a few seconds."
+                : Headset.phase == Phase.lost ? "The connection dropped. Earcup tries again by itself in a few seconds."
                 : Headset.phase == Phase.blocked ? "Your headphones only talk to one app at a time, and another one got there first. Close the Bose app on your phone. Earcup keeps trying."
-                : Headset.products.length > 0 ? "Turn your headphones on, or pick them from the list."
+                : Headset.products.length > 0 ? "Turn your headphones on. Earcup connects by itself, or when you pick them from the list."
                 : "Turn Bluetooth on and pair your headphones or speaker in Windows Settings. They show up here by themselves.";
         }
 
@@ -167,7 +174,7 @@ export component App inherits Window {
             x: 32px;
             y: parent.height - root.below + 8px;
             height: 24px;
-            text: "Outside  " + root.outside-shown;
+            text: "Outside  " + root.outside-shown + " of 10";
         }
         if root.ready && Headset.immersive >= 0: Label {
             x: parent.width - 32px - 252px - self.width - 16px;
@@ -184,7 +191,7 @@ export component App inherits Window {
             selected: Headset.immersive;
             picked(index) => { Headset.set-immersive(index); }
         }
-        if root.ready && Headset.volume >= 0: Label { x: 32px; y: parent.height - 88px; height: 24px; text: "Volume"; }
+        if root.ready && Headset.volume >= 0: Label { x: 32px; y: parent.height - 88px; height: 24px; text: "Volume  " + root.volume-shown; }
         if root.ready && Headset.volume >= 0: Scale {
             x: 30px;
             y: parent.height - 62px;
@@ -194,9 +201,12 @@ export component App inherits Window {
             value: Headset.volume;
             maximum: Headset.volume-max;
             moved(value) => { Headset.set-volume(value); }
+            changed shown => { root.volume-shown = self.shown; }
+            init => { root.volume-shown = self.shown; }
         }
     }
     property <int> outside-shown;
+    property <int> volume-shown;
 
     side := Rectangle {
         x: root.left + 20px;
@@ -238,6 +248,11 @@ export component App inherits Window {
                 if !root.ready && Headset.phase != Phase.connecting: WaitingPage {}
             }
         }
+        // When the page changes, the second half of a double-click would land
+        // on something nobody has read yet.
+        TouchArea { y: reel.y; height: reel.height; enabled: settling.running; mouse-cursor: default; }
+        settling := Timer { interval: 400ms; running: false; triggered => { self.stop(); } }
+
         if reel.content-height > reel.height + 1px: Rectangle {
             property <length> room: reel.height - 16px;
             x: parent.width + 14px;
@@ -275,6 +290,21 @@ export component App inherits Window {
             }
         }
     }
-    changed page => { reel.content-y = 0px; }
-    changed editing => { reel.content-y = 0px; }
+    changed page => { reel.content-y = 0px; settling.start(); settling.restart(); }
+    changed editing => { reel.content-y = 0px; settling.start(); settling.restart(); }
+
+    // Brings what the keyboard is on into view, with some room around it.
+    property <int> moves: Keyboard.moves;
+    property <length> top;
+    property <length> bottom;
+    changed moves => {
+        root.top = Keyboard.at.y - reel.absolute-position.y - 14px;
+        root.bottom = root.top + Keyboard.reach + 34px;
+        if Keyboard.at.x < reel.absolute-position.x { return; }
+        if root.bottom > reel.height {
+            reel.content-y = max(reel.height - reel.content-height, reel.content-y - (root.bottom - reel.height));
+        } else if root.top < 0px {
+            reel.content-y = min(0px, reel.content-y - root.top);
+        }
+    }
 }

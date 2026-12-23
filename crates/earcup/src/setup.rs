@@ -53,7 +53,12 @@ pub fn run(job: Job) -> Result<(), PlatformError> {
         process::exit(if done { 0 } else { 1 });
     }
 
+    if !desktop::only_setup() {
+        return Ok(());
+    }
+
     let window = Setup::new()?;
+    window.set_older(is_older(env!("CARGO_PKG_VERSION"), &version));
     window.set_removing(job == Job::Remove);
     window.set_version(env!("CARGO_PKG_VERSION").into());
     window.set_version_here(version.into());
@@ -172,6 +177,11 @@ fn carry_out(job: Job, plan: &Plan, step: impl FnMut(&str)) -> Result<(), String
     }
 }
 
+fn is_older(version: &str, than: &str) -> bool {
+    let parts = |text: &str| -> Vec<u32> { text.split('.').map_while(|part| part.parse().ok()).collect() };
+    parts(version) < parts(than)
+}
+
 /// Paths are long and the column is not: the start of a long one is left out.
 fn show(folder: &Path) -> slint::SharedString {
     let full = folder.display().to_string();
@@ -188,8 +198,16 @@ fn show(folder: &Path) -> slint::SharedString {
 
 #[cfg(test)]
 mod tests {
-    use super::show;
+    use super::{is_older, show};
     use std::path::Path;
+
+    #[test]
+    fn knows_an_older_version() {
+        assert!(is_older("0.9.0", "0.10.0"));
+        assert!(is_older("0.1.0", "1.0.0"));
+        assert!(!is_older("0.1.0", "0.1.0"));
+        assert!(!is_older("0.1.0", ""));
+    }
 
     #[test]
     fn long_folders_keep_their_drive_and_their_end() {

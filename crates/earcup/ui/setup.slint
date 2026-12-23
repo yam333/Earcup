@@ -1,5 +1,5 @@
 import { Ink } from "theme.slint";
-import { Button, Hint, Label, Row, SwitchRow } from "controls.slint";
+import { Button, Hint, Keyboard, Label, Row, SwitchRow } from "controls.slint";
 import { Figure } from "figure.slint";
 
 export enum Step { hello, where, working, done, stuck }
@@ -49,6 +49,7 @@ export component Setup inherits Window {
     in property <string> version;
     // The one that is installed already, if any.
     in property <string> version-here;
+    in property <bool> older;
     in property <int> megabytes;
     in property <bool> open-now;
     in property <string> folder;
@@ -102,7 +103,11 @@ export component Setup inherits Window {
     // Each page puts its buttons where the last one had them. The second half
     // of a double-click would press one nobody has read yet.
     property <bool> settled: true;
-    changed step => { root.settled = false; settling.restart(); }
+    changed step => {
+        root.settled = false;
+        settling.start(); settling.restart();
+        if root.step == Step.working { keys.focus(); }
+    }
     settling := Timer {
         interval: 500ms;
         running: false;
@@ -121,141 +126,144 @@ export component Setup inherits Window {
     }
 
     keys := FocusScope {
+        focus-on-tab-navigation: false;
         key-pressed(event) => {
             if event.text == Key.Return { root.next(); return accept; }
             if event.text == Key.Escape && root.step != Step.working { root.leave(); return accept; }
             reject
         }
-    }
 
-    Figure {
-        x: 690px - self.width / 2;
-        // The shirt runs into the dial below.
-        y: root.height - dial.height - 411px * self.k;
-        k: min(1, (root.height - 229px) / 411px);
-        outside: round(10 - root.worn * 10);
-        lift: (1 - root.worn) * 118;
-    }
-
-    Label {
-        x: 36px;
-        y: 22px;
-        width: parent.width - 72px;
-        height: 104px;
-        text: root.step == Step.stuck ? "Got stuck"
-            : root.step == Step.where ? "Where to?"
-            : root.step == Step.working ? (root.removing ? "Taking it off" : "Putting it on")
-            : root.step == Step.done ? (root.removing ? "Loud again" : "All quiet")
-            : root.removing ? "Take it off?" : "Earcup";
-        font-size: 92px;
-        font-weight: 700;
-        letter-spacing: -2.94px;
-    }
-
-    VerticalLayout {
-        x: 40px;
-        y: 134px;
-        width: 380px;
-        height: root.height - self.y - dial.height - 28px;
-        spacing: 12px;
-
-        if root.step == Step.hello && !root.removing: Hint {
-            font-size: 15px;
-            text: "The settings of your Bose headphones, on this PC: modes, noise cancelling, tone, shortcuts and paired devices.";
-        }
-        if root.step == Step.hello && !root.removing: Hint {
-            font-size: 15px;
-            text: root.version-here == "" ? "Version " + root.version + ", free and open source. No account, and no administrator password needed."
-                : root.version-here == root.version ? "Version " + root.version + " is on this PC already. You can install it again, or move it."
-                : "Version " + root.version-here + " is on this PC. Setup puts version " + root.version + " in its place.";
-        }
-        if root.step == Step.hello && root.removing: Hint {
-            font-size: 15px;
-            text: "This removes Earcup and its shortcuts from this PC. Your headphones keep their settings.";
+        Figure {
+            x: 690px - self.width / 2;
+            // The shirt runs into the dial below.
+            y: root.height - dial.height - 411px * self.k;
+            k: min(1, (root.height - 229px) / 411px);
+            outside: round(10 - root.worn * 10);
+            lift: (1 - root.worn) * 118;
         }
 
-        if root.step == Step.where: VerticalLayout {
-            Row {
-                label: "Folder";
-                hint: root.folder;
-                dotted: false;
-                Button {
-                    text: "Change";
-                    description: "Change the folder, now " + root.folder;
+        Label {
+            x: 36px;
+            y: 22px;
+            width: parent.width - 72px;
+            height: 104px;
+            text: root.step == Step.stuck ? "Got stuck"
+                : root.step == Step.where ? "Where to?"
+                : root.step == Step.working ? (root.removing ? "Taking it off" : "Putting it on")
+                : root.step == Step.done ? (root.removing ? "Loud again" : "All quiet")
+                : root.removing ? "Take it off?" : "Earcup";
+            font-size: 92px;
+            font-weight: 700;
+            letter-spacing: -2.94px;
+        }
+
+        VerticalLayout {
+            x: 40px;
+            y: 134px;
+            width: 380px;
+            height: root.height - self.y - dial.height - 28px;
+            spacing: 12px;
+
+            if root.step == Step.hello && !root.removing: Hint {
+                font-size: 15px;
+                text: "The settings of your Bose headphones, on this PC: modes, noise cancelling, tone, shortcuts and paired devices.";
+            }
+            if root.step == Step.hello && !root.removing: Hint {
+                font-size: 15px;
+                text: root.version-here == "" ? "Version " + root.version + ", free and open source. No account, and no administrator password needed."
+                    : root.version-here == root.version ? "Version " + root.version + " is on this PC already. You can install it again, or move it."
+                    : root.older ? "Version " + root.version-here + " is on this PC, and it's newer. Setup would go back to version " + root.version + "."
+                    : "Version " + root.version-here + " is on this PC. Setup puts version " + root.version + " in its place.";
+            }
+            if root.step == Step.hello && root.removing: Hint {
+                font-size: 15px;
+                text: "This removes Earcup and its shortcuts from this PC. Your headphones keep their settings.";
+            }
+
+            if root.step == Step.where: VerticalLayout {
+                Row {
+                    label: "Folder";
+                    hint: root.folder;
+                    dotted: false;
+                    Button {
+                        text: "Change";
+                        description: "Change the folder, now " + root.folder;
+                        plain: true;
+                        clicked => { root.change-folder(); }
+                    }
+                }
+                SwitchRow {
+                    label: "Start menu";
+                    checked: root.start-menu;
+                    toggled(on) => { root.start-menu = on; }
+                }
+                SwitchRow {
+                    label: "Shortcut on the desktop";
+                    checked: root.desktop;
+                    toggled(on) => { root.desktop = on; }
+                }
+                Row { label: "Takes up"; Label { text: root.megabytes + " MB"; font-weight: 700; } }
+            }
+            if (root.step == Step.where || (root.step == Step.hello && root.removing)) && root.open-now: Hint {
+                font-size: 15px;
+                text: "Earcup is open right now. It will be closed first.";
+            }
+
+            if root.step == Step.working: Label { text: root.doing; font-size: 24px; }
+
+            if root.step == Step.done: Hint {
+                font-size: 15px;
+                text: root.removing ? "Earcup is gone from this PC. Run the setup file again if you want it back."
+                    : root.start-menu && root.desktop ? "Earcup is installed. It's in the Start menu and on your desktop."
+                    : root.start-menu ? "Earcup is installed. It's in the Start menu."
+                    : root.desktop ? "Earcup is installed. It's on your desktop."
+                    : "Earcup is installed.";
+            }
+            if root.step == Step.stuck: Hint { font-size: 15px; text: root.trouble; }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 18px;
+                if root.step != Step.working: Button {
+                    height: 46px;
+                    text: root.step == Step.stuck ? "Try again"
+                        : root.step == Step.where ? "Install"
+                        : root.step == Step.done ? (root.removing ? "Close" : "Open Earcup")
+                        : root.removing ? "Remove" : "Next";
+                    init => { if Keyboard.used { self.focus(); } }
+                    clicked => { root.next(); }
+                }
+                if root.step == Step.where || (root.step == Step.stuck && !root.removing): Button {
+                    height: 46px;
+                    text: "Back";
                     plain: true;
-                    clicked => { root.change-folder(); }
+                    clicked => { if root.settled { root.step = root.step == Step.where ? Step.hello : Step.where; } }
+                }
+                if root.step == Step.stuck || (root.step == Step.done && !root.removing): Button {
+                    height: 46px;
+                    text: "Close";
+                    plain: true;
+                    clicked => { root.leave(); }
+                }
+                if root.step == Step.hello && root.removing: Button {
+                    height: 46px;
+                    text: "Keep it";
+                    plain: true;
+                    clicked => { root.leave(); }
                 }
             }
-            SwitchRow {
-                label: "Start menu";
-                checked: root.start-menu;
-                toggled(on) => { root.start-menu = on; }
-            }
-            SwitchRow {
-                label: "Shortcut on the desktop";
-                checked: root.desktop;
-                toggled(on) => { root.desktop = on; }
-            }
-            Row { label: "Takes up"; Label { text: root.megabytes + " MB"; font-weight: 700; } }
-        }
-        if (root.step == Step.where || (root.step == Step.hello && root.removing)) && root.open-now: Hint {
-            font-size: 15px;
-            text: "Earcup is open right now. It will be closed first.";
         }
 
-        if root.step == Step.working: Label { text: root.doing; font-size: 24px; }
-
-        if root.step == Step.done: Hint {
-            font-size: 15px;
-            text: root.removing ? "Earcup is gone from this PC. Run the setup file again if you want it back."
-                : root.start-menu && root.desktop ? "Earcup is installed. It's in the Start menu and on your desktop."
-                : root.start-menu ? "Earcup is installed. It's in the Start menu."
-                : root.desktop ? "Earcup is installed. It's on your desktop."
-                : "Earcup is installed.";
+        dial := Dial {
+            y: root.height - self.height;
+            height: 84px;
+            stations: root.removing ? ["On", "Taking it off", "Off"] : ["Hello", "Where to", "Putting it on", "All quiet"];
+            at: root.step == Step.hello ? 0
+                : root.step == Step.done ? self.stations.length - 1
+                : root.step == Step.where ? 1
+                : root.removing ? 1 : 2;
         }
-        if root.step == Step.stuck: Hint { font-size: 15px; text: root.trouble; }
-
-        Rectangle { vertical-stretch: 1; }
-
-        HorizontalLayout {
-            alignment: start;
-            spacing: 18px;
-            if root.step != Step.working: Button {
-                height: 46px;
-                text: root.step == Step.stuck ? "Try again"
-                    : root.step == Step.where ? "Install"
-                    : root.step == Step.done ? (root.removing ? "Close" : "Open Earcup")
-                    : root.removing ? "Remove" : "Next";
-                clicked => { root.next(); }
-            }
-            if root.step == Step.where || (root.step == Step.stuck && !root.removing): Button {
-                height: 46px;
-                text: "Back";
-                plain: true;
-                clicked => { if root.settled { root.step = root.step == Step.where ? Step.hello : Step.where; } }
-            }
-            if root.step == Step.stuck || (root.step == Step.done && !root.removing): Button {
-                height: 46px;
-                text: "Close";
-                plain: true;
-                clicked => { root.leave(); }
-            }
-            if root.step == Step.hello && root.removing: Button {
-                height: 46px;
-                text: "Keep it";
-                plain: true;
-                clicked => { root.leave(); }
-            }
-        }
-    }
-
-    dial := Dial {
-        y: root.height - self.height;
-        height: 84px;
-        stations: root.removing ? ["On", "Taking it off", "Off"] : ["Hello", "Where to", "Putting it on", "All quiet"];
-        at: root.step == Step.hello ? 0
-            : root.step == Step.done ? self.stations.length - 1
-            : root.step == Step.where ? 1
-            : root.removing ? 1 : 2;
     }
 }

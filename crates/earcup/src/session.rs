@@ -119,6 +119,8 @@ pub enum Phase {
     /// Nothing from Bose is paired with this PC, or nothing is in reach.
     Idle(Vec<Found>),
     Connecting(String),
+    /// The connection just ended, but Windows still sees them.
+    Lost(Vec<Found>),
     /// Connected to Windows, but the control channel would not open.
     Blocked(Vec<Found>),
     Ready,
@@ -155,6 +157,8 @@ pub struct Session {
     /// What the window was last given.
     shown: Headset,
     devices_changed: bool,
+    /// Switched with the button or from a phone.
+    mode_changed: bool,
     /// Set after a connection ends: do not go straight back to this product.
     leave_alone: Option<(u64, Instant)>,
     /// Something else was using this product. Trying it again now and then is
@@ -162,6 +166,8 @@ pub struct Session {
     busy: Option<u64>,
     /// The user asked for the list, so do not connect without being told to.
     released: bool,
+    /// The user pressed Connect, and wants to hear it if that fails.
+    asked: bool,
     quitting: bool,
 }
 
@@ -182,9 +188,11 @@ impl Session {
             headset: Headset::default(),
             shown: Headset::default(),
             devices_changed: false,
+            mode_changed: false,
             leave_alone: None,
             busy: None,
             released: false,
+            asked: false,
             quitting: false,
         }
     }
@@ -196,6 +204,7 @@ impl Session {
                 self.tell(Update::Phase(Phase::Connecting(device.name.clone())));
             }
             self.busy = None;
+            let asked = std::mem::take(&mut self.asked);
             if self.open(&device) {
                 self.tell(Update::Products(found));
                 self.tell(Update::Phase(Phase::Ready));
@@ -204,12 +213,22 @@ impl Session {
                     return;
                 }
                 let found = self.radio.find();
-                self.tell(Update::Phase(Phase::Idle(found)));
+                let lost = in_reach(&found, device.address) && !self.released;
+                self.tell(Update::Phase(if lost { Phase::Lost(found) } else { Phase::Idle(found) }));
             } else {
                 let found = self.radio.find();
-                let in_reach = found.iter().any(|f| f.address == device.address && f.connected);
+                let in_reach = in_reach(&found, device.address);
+                if in_reach && !device.connected {
+                    // They came on while this was still trying to reach them.
+                    self.link = None;
+                    continue;
+                }
                 self.busy = in_reach.then_some(device.address);
                 self.tell(Update::Phase(if in_reach { Phase::Blocked(found) } else { Phase::Idle(found) }));
+                if asked && !in_reach {
+                    let name = &device.name;
+                    self.tell(Update::Notice(format!("{name} didn't answer. Make sure it's switched on and nearby.")));
+                }
             }
             self.link = None;
             self.leave_alone = Some((device.address, Instant::now()));
@@ -225,11 +244,10 @@ impl Session {
         let mut shown = None;
         loop {
             let found = self.radio.find();
-            if let Some((address, since)) = self.leave_alone {
-                let gone = !found.iter().any(|f| f.address == address && f.connected);
-                if gone || since.elapsed() > SETTLE {
-                    self.leave_alone = None;
-                }
+            if let Some((address, since)) = self.leave_alone
+                && (!in_reach(&found, address) || since.elapsed() > SETTLE)
+            {
+                self.leave_alone = None;
             }
             let resting = self.leave_alone.map(|(address, _)| address);
             let ready = found.iter().find(|f| f.connected && Some(f.address) != resting);
@@ -249,6 +267,7 @@ impl Session {
                         self.released = false;
                         self.leave_alone = None;
                         self.busy = None;
+                        self.asked = true;
                         return Some((device, found));
                     }
                 }
@@ -293,6 +312,7 @@ impl Session {
             self.optional(at::FAVORITES, &[])?;
         }
         self.load_devices()?;
+        self.mode_changed = false;
         match self.request(bmap::subscribe()) {
             Err(Trouble::Gone) => return Err(Trouble::Gone),
             _ => self.show(),
@@ -356,6 +376,9 @@ impl Session {
         } else if self.headset != self.shown {
             // Something came in just now. Show it before waiting for more.
             Ok(())
+        } else if self.mode_changed {
+            self.mode_changed = false;
+            self.reread(&[at::IMMERSIVE, at::LIVE, at::NOISE_LEVEL])
         } else if self.devices_changed {
             self.load_devices()
         } else if Instant::now() >= *battery_due {
@@ -390,7 +413,9 @@ impl Session {
             Event::Received(link, bytes) if link == self.inbox.link => {
                 let packets = self.decoder.push(&bytes);
                 for packet in &packets {
+                    let mode = self.headset.current_mode;
                     self.headset.apply(packet);
+                    self.mode_changed |= self.headset.current_mode != mode;
                     self.devices_changed |= packet.op == Op::Result
                         && matches!(packet.address, at::CONNECT | at::DISCONNECT | at::FORGET);
                 }
@@ -533,7 +558,7 @@ impl Session {
                 }
                 if favorites.len() < self.headset.min_favorites as usize {
                     let least = self.headset.min_favorites;
-                    self.tell(Update::Notice(format!("The button needs at least {least} modes.")));
+                    self.tell(Update::Notice(format!("At least {least} modes have to stay ticked.")));
                     return Ok(());
                 }
                 let payload = encode_favorites(self.headset.mode_slots, &favorites);
@@ -592,7 +617,10 @@ impl Session {
                 _ => Ok(()),
             },
             Command::SetCancelling(on) => match self.headset.noise_control() {
-                Some(NoiseControl::Live) => self.change_live(|live| live.cancelling = on),
+                Some(NoiseControl::Live) => self.change_live(|live| {
+                    // Wind Block is full noise cancelling, so it can't stay.
+                    (live.cancelling, live.wind_block) = (on, on && live.wind_block)
+                }),
                 Some(NoiseControl::Level) => {
                     let step = self.headset.noise_level.map_or(0, |level| level.step);
                     self.change_level(step, on)?;
@@ -602,7 +630,9 @@ impl Session {
                 }
                 _ => Ok(()),
             },
-            Command::SetWindBlock(on) => self.change_live(|live| live.wind_block = on),
+            Command::SetWindBlock(on) => self.change_live(|live| {
+                (live.cancelling, live.wind_block) = (on || live.cancelling, on)
+            }),
             Command::SetNoiseSwitch(value) => {
                 self.change(at::NOISE_SWITCH, [value], |h| h.noise_switch = Some(value))
             }
@@ -669,7 +699,13 @@ impl Session {
                 }
                 let mut payload = vec![0];
                 payload.extend(address);
-                self.device_action(at::CONNECT, payload)
+                self.device_action(at::CONNECT, payload)?;
+                if let Some(device) = self.headset.paired.iter().find(|d| d.address == address && !d.connected) {
+                    let name = &device.name;
+                    let text = format!("{name} didn't connect. Make sure it's switched on and nearby.");
+                    self.tell(Update::Notice(text));
+                }
+                Ok(())
             }
             Command::DisconnectDevice(address) => self.device_action(at::DISCONNECT, address.to_vec()),
             Command::ForgetDevice(address) => self.device_action(at::FORGET, address.to_vec()),
@@ -689,7 +725,7 @@ impl Session {
                 Err(problem) => {
                     self.tell(Update::Notice(match problem {
                         NameProblem::Empty => "The name can't be empty.".to_owned(),
-                        NameProblem::TooLong => "That name is too long. 26 letters is the most.".to_owned(),
+                        NameProblem::TooLong => "That name is too long.".to_owned(),
                         NameProblem::Symbol(c) => format!("The name can't have \u{201c}{c}\u{201d} in it."),
                     }));
                     Ok(())
@@ -710,6 +746,10 @@ impl Session {
         }
         result
     }
+}
+
+fn in_reach(found: &[Found], address: u64) -> bool {
+    found.iter().any(|f| f.address == address && f.connected)
 }
 
 /// All modes share one address, and so do all paired devices. A report about

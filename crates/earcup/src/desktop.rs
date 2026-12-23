@@ -15,6 +15,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 /// Held by the app for as long as it runs.
 const OPEN: &str = "Local\\Earcup";
+/// The same for the setup window.
+const SETUP_OPEN: &str = "Local\\Earcup.Setup";
 
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
@@ -57,13 +59,22 @@ pub fn fit(window: &slint::Window, width: u32, height: u32) {
 /// The headphones only talk to one program at a time, so a second copy would
 /// find them busy. It brings the first one forward instead.
 pub fn only_copy() -> bool {
+    first(OPEN, "Earcup")
+}
+
+/// Two setups at once would undo each other's work.
+pub fn only_setup() -> bool {
+    first(SETUP_OPEN, "Earcup Setup")
+}
+
+fn first(name: &str, title: &str) -> bool {
     unsafe {
         // Never closed: it has to last as long as the process.
-        CreateMutexW(null(), 0, wide(OPEN).as_ptr());
+        CreateMutexW(null(), 0, wide(name).as_ptr());
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return true;
         }
-        if let Some(window) = app_window() {
+        if let Some(window) = own_window(title) {
             if IsIconic(window) != 0 {
                 ShowWindow(window, SW_RESTORE);
             }
@@ -82,7 +93,7 @@ pub fn app_is_open() -> bool {
 
 /// Asks the app to close, as its close button would. False if it stays open.
 pub fn close_app() -> bool {
-    if let Some(window) = app_window().filter(|_| app_is_open()) {
+    if let Some(window) = own_window("Earcup").filter(|_| app_is_open()) {
         unsafe { PostMessageW(window, WM_CLOSE, 0, 0) };
     }
     for _ in 0..50 {
@@ -109,8 +120,8 @@ pub fn color_title_bar(title: &str, [paper, ink]: [slint::Color; 2]) {
     }
 }
 
-fn app_window() -> Option<HWND> {
-    window("Earcup", |process| program(process).is_some_and(|name| name.to_lowercase().starts_with("earcup")))
+fn own_window(title: &str) -> Option<HWND> {
+    window(title, |process| program(process).is_some_and(|name| name.to_lowercase().starts_with("earcup")))
 }
 
 /// Any program can have a window with this title: Explorer does, when it shows

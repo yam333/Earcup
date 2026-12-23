@@ -87,11 +87,12 @@ impl View {
                 out.set_phase(match &phase {
                     Phase::Idle(_) => ui::Phase::Idle,
                     Phase::Connecting(_) => ui::Phase::Connecting,
+                    Phase::Lost(_) => ui::Phase::Lost,
                     Phase::Blocked(_) => ui::Phase::Blocked,
                     Phase::Ready => ui::Phase::Ready,
                 });
                 match phase {
-                    Phase::Idle(found) => self.show_products(found),
+                    Phase::Idle(found) | Phase::Lost(found) => self.show_products(found),
                     Phase::Blocked(mut found) => {
                         found.retain(|f| f.connected);
                         self.show_products(found);
@@ -127,6 +128,7 @@ impl View {
         out.set_firmware(h.firmware.as_str().into());
         out.set_serial(h.serial.as_str().into());
         out.set_tested(TESTED.contains(&h.product));
+        out.set_earbuds(h.is_earbuds());
         out.set_charge(h.charge().map_or(-1, i32::from));
         let cells = [("Left", Part::Left), ("Right", Part::Right), ("Case", Part::Case)].into_iter();
         let cells = cells.filter_map(|(label, part)| {
@@ -159,6 +161,7 @@ impl View {
         out.set_has_modes(self.lists.modes.row_count() > 0);
         out.set_current_mode(h.current_mode.map_or(-1, i32::from));
         out.set_can_create(h.free_slot().is_some());
+        out.set_modes_full(h.free_slot().is_none() && h.listed_modes().any(|m| m.custom));
         out.set_has_favorites(h.min_favorites > 0);
         out.set_remember_mode(tristate(h.remember_mode));
 
@@ -169,7 +172,7 @@ impl View {
             Some(NoiseControl::Switch) => 2,
         });
         out.set_noise(10 - i32::from(match (h.live, h.noise_level) {
-            (Some(live), _) => live.openness,
+            (Some(live), _) => if live.wind_block { 0 } else { live.openness },
             (None, Some(level)) => (level.step as u16 * 10 / (level.steps as u16 - 1)) as u8,
             _ => 0,
         }));
@@ -203,7 +206,7 @@ impl View {
         let actions = shortcut_actions(&h);
         sync(&self.lists.shortcuts, actions.iter().map(|&a| action_name(a).unwrap_or("Other").into()).collect());
         out.set_shortcut(h.shortcut.as_ref().map_or(-1, |s| position(&actions, s.action)));
-        out.set_shortcut_hint(h.shortcut.as_ref().map_or("", |s| gesture(s.button, s.gesture)).into());
+        out.set_shortcut_hint(h.shortcut.as_ref().map_or("", |s| gesture(s.button, s.gesture, h.is_earbuds())).into());
         out.set_self_voice(h.self_voice.map_or(-1, |v| position(&SELF_VOICE, v.level)));
         let auto_offs = auto_offs(&h);
         sync(&self.lists.auto_offs, auto_offs.iter().map(|&m| minutes(m).into()).collect());
@@ -274,6 +277,7 @@ impl View {
         let headset = self.headset.clone();
         out.on_edit(move |index| headset.borrow().mode(index as u8).map(to_edit).unwrap_or_default());
         out.on_is_spoken(|name| prompt_for(&name) != 0);
+        out.on_clip(|text, bytes| bmap::mode::clip(&text, bytes as usize).into());
         out.on_fit_name(|name| bmap::mode::fit_name(&name).into());
         forward!(on_set_remember_mode, |on| Command::RememberMode(on));
 
@@ -372,13 +376,18 @@ fn now(h: &Headset) -> String {
 
 fn now_hint(h: &Headset, openness: Option<u8>) -> String {
     let off = h.noise_control().is_some() && openness == Some(7);
-    let place = match h.immersive_now() {
-        _ if h.adjusted => " Immersive audio is changed for now.",
+    let immersive = h.immersive_now();
+    let place = match immersive {
+        _ if h.adjusted => " Immersive audio is changed until you switch modes.",
+        Some(kind) if h.current().is_some_and(|m| m.understood && m.immersive != kind) => {
+            " Immersive audio is changed until you switch modes."
+        }
         Some(Immersive::Still) => " The sound stays in front of you.",
         Some(Immersive::Motion) => " The sound turns with your head.",
         _ => "",
     };
     let hint = match openness {
+        _ if off && h.current().is_some() => "Noise cancelling is off.",
         _ if off => "",
         Some(0) => "The outside is blocked out.",
         Some(1..=4) => "Most of the outside is blocked out.",
@@ -483,8 +492,9 @@ fn shortcut_actions(h: &Headset) -> Vec<u8> {
     actions
 }
 
-fn gesture(button: u8, gesture: u8) -> &'static str {
+fn gesture(button: u8, gesture: u8, earbuds: bool) -> &'static str {
     match (button, gesture) {
+        _ if earbuds => "What happens when you touch and hold an earbud.",
         (0x80, 9) => "What happens when you touch and hold the volume strip.",
         (0x10, _) => "What the Action button does.",
         (_, 5 | 9) => "What happens when you press and hold the button.",
