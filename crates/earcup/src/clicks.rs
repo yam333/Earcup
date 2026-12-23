@@ -10,6 +10,8 @@ use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEv
 use slint::platform::update_timers_and_animations;
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, PlatformError, SharedString, Window};
 
+use crate::session::{Phase, Update};
+use crate::view::View;
 use crate::view::ui::{App, Setup, Step};
 
 struct Screen {
@@ -147,4 +149,17 @@ fn a_notice_goes_away_and_a_new_one_gets_its_full_time() {
         hand.wait(3000);
         assert_eq!(app.get_notice(), "");
     }
+}
+
+#[test]
+fn a_new_list_leaves_the_notice_alone() {
+    let _clock = screen();
+    let app = App::new().unwrap();
+    let view = View::new(app.clone_strong(), |_| {});
+    view.update(Update::Phase(Phase::Idle(Vec::new())));
+    view.update(Update::Notice("They didn't answer.".into()));
+    view.update(Update::Phase(Phase::Idle(Vec::new())));
+    assert_eq!(app.get_notice(), "They didn't answer.");
+    view.update(Update::Phase(Phase::Connecting("Living room".into())));
+    assert_eq!(app.get_notice(), "");
 }

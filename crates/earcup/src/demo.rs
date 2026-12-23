@@ -557,6 +557,18 @@ mod tests {
     }
 
     #[test]
+    fn a_new_mode_does_not_inherit_a_tick() {
+        let (rig, _) = start("ultra");
+        let custom = rig.after(Command::SetFavorite(4, true)).modes[4].clone();
+        assert!(custom.favorite && custom.custom);
+        rig.after(Command::DeleteMode(4));
+        let headset = rig.after(Command::CreateMode);
+        assert!(headset.modes[4].custom && !headset.modes[4].name.is_empty() && !headset.modes[4].favorite);
+        // Deleting another one reads the ticks back from the headphones.
+        assert!(!rig.after(Command::DeleteMode(3)).modes[4].favorite);
+    }
+
+    #[test]
     fn says_when_they_do_not_answer() {
         struct Off(DemoRadio);
         impl Radio for Off {

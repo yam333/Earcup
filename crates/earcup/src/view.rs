@@ -82,7 +82,10 @@ impl View {
                 if phase != Phase::Ready {
                     self.app.global::<Ink>().set_sheet(BLANK_SHEET);
                     self.app.set_editing(-1);
-                    self.app.invoke_show_notice("".into());
+                    // The list of headphones can change under a message that is still true.
+                    if out.get_phase() == ui::Phase::Ready || matches!(phase, Phase::Connecting(_)) {
+                        self.app.invoke_show_notice("".into());
+                    }
                 }
                 out.set_phase(match &phase {
                     Phase::Idle(_) => ui::Phase::Idle,
@@ -377,11 +380,11 @@ fn now(h: &Headset) -> String {
 fn now_hint(h: &Headset, openness: Option<u8>) -> String {
     let off = h.noise_control().is_some() && openness == Some(7);
     let immersive = h.immersive_now();
+    let own = h.current().filter(|m| m.understood).map(|m| m.immersive);
+    let changed = h.adjusted || (immersive.is_some() && own.is_some() && immersive != own);
     let place = match immersive {
-        _ if h.adjusted => " Immersive audio is changed until you switch modes.",
-        Some(kind) if h.current().is_some_and(|m| m.understood && m.immersive != kind) => {
-            " Immersive audio is changed until you switch modes."
-        }
+        Some(Immersive::Off) if changed => " Not immersive until you switch modes.",
+        _ if changed => " Immersive until you switch modes.",
         Some(Immersive::Still) => " The sound stays in front of you.",
         Some(Immersive::Motion) => " The sound turns with your head.",
         _ => "",

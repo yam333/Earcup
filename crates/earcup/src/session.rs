@@ -590,6 +590,7 @@ impl Session {
                 mode.cancelling = mode.cancelling.map(|_| true);
                 let index = mode.index;
                 self.change(at::MODE, mode.encode(), |_| {})?;
+                self.optional(at::FAVORITES, &[])?;
                 // The editor reads the mode, so it has to arrive first.
                 self.show();
                 self.tell(Update::Created(index));
@@ -602,6 +603,19 @@ impl Session {
                 let result = self.start(at::DELETE_MODE, [index]);
                 self.optional(at::MODE, &[index])?;
                 self.optional(at::FAVORITES, &[])?;
+                // The next mode in this slot should not find itself ticked.
+                let h = &self.headset;
+                let rest: Vec<u8> = h.listed_modes().filter(|m| m.favorite).map(|m| m.index).collect();
+                let still = h.modes.iter().any(|m| m.index == index && m.favorite) && !rest.contains(&index);
+                if still && rest.len() >= h.min_favorites as usize {
+                    let payload = encode_favorites(h.mode_slots, &rest);
+                    let unticked = self.change(at::FAVORITES, payload, |h| {
+                        h.modes.iter_mut().for_each(|m| m.favorite = rest.contains(&m.index))
+                    });
+                    if let Err(Trouble::Gone) = unticked {
+                        return Err(Trouble::Gone);
+                    }
+                }
                 result
             }
             Command::RememberMode(on) => {

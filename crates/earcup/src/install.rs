@@ -2,6 +2,7 @@
 //! There is one file to copy: the program that is running.
 
 use std::io::{self, ErrorKind};
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -21,6 +22,9 @@ use crate::desktop::{self, wide};
 
 const PROGRAM: &str = "Earcup.exe";
 const SHORTCUT: &str = "Earcup.lnk";
+/// Windows starts nothing with a path of 260 or more, and shortcuts want some
+/// room as well.
+const LONGEST_PATH: usize = 240;
 /// Where Windows keeps the list of installed apps.
 const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Earcup";
 
@@ -87,6 +91,10 @@ pub fn size() -> u64 {
 
 /// `step` hears what is about to happen.
 pub fn install(plan: &Plan, mut step: impl FnMut(&str)) -> Result<(), String> {
+    let program = plan.folder.join(PROGRAM);
+    if program.as_os_str().encode_wide().count() > LONGEST_PATH {
+        return Err("The path of that folder is too long for Windows. Go back and pick a shorter one.".into());
+    }
     let _com = Com::start();
     if desktop::app_is_open() {
         step("Closing Earcup");
@@ -97,7 +105,6 @@ pub fn install(plan: &Plan, mut step: impl FnMut(&str)) -> Result<(), String> {
     let before = installed().map(|there| there.plan.folder);
 
     step("Copying the program");
-    let program = plan.folder.join(PROGRAM);
     let new_here = !program.exists();
     copy_to(&program).map_err(|error| match error.kind() {
         ErrorKind::PermissionDenied => {
@@ -236,6 +243,12 @@ fn copy_to(program: &Path) -> io::Result<()> {
         return Ok(());
     }
     fs::create_dir_all(program.parent().unwrap_or(Path::new("")))?;
+    if let Ok(mut old) = fs::metadata(program).map(|file| file.permissions()) {
+        // A write-protected file can't be replaced.
+        #[expect(clippy::permissions_set_readonly_false, reason = "only means something else on Unix")]
+        old.set_readonly(false);
+        let _ = fs::set_permissions(program, old);
+    }
     let fresh = program.with_extension("new");
     let done = fs::read(running).and_then(|bytes| fs::write(&fresh, bytes)).and_then(|()| fs::rename(&fresh, program));
     if done.is_err() {

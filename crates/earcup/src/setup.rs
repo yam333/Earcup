@@ -183,17 +183,26 @@ fn is_older(version: &str, than: &str) -> bool {
 }
 
 /// Paths are long and the column is not: the start of a long one is left out.
+/// The folder that was picked, around Earcup's own, is always there.
 fn show(folder: &Path) -> slint::SharedString {
     let full = folder.display().to_string();
-    let parts: Vec<&str> = full.split('\\').collect();
-    if full.len() <= 34 || parts.len() <= 3 {
+    let length = |text: &str| text.chars().count();
+    if length(&full) <= 34 {
         return full.into();
     }
+    let parts: Vec<&str> = full.split('\\').collect();
     let mut tail = parts.len() - 1;
-    while tail > 2 && parts[tail - 1..].join("\\").len() <= 28 {
+    while tail > 2 && length(&parts[tail - 1..].join("\\")) <= 28 {
         tail -= 1;
     }
-    format!("{}\\\u{2026}\\{}", parts[0], parts[tail..].join("\\")).into()
+    let mut end = parts[tail..].join("\\");
+    if tail > 1 && tail == parts.len() - 1 {
+        let picked: String = parts[tail - 1].chars().take(18).collect();
+        end = format!("{}\u{2026}\\{end}", picked.trim_end());
+        tail -= 1;
+    }
+    let left_out = if tail > 1 { "\u{2026}\\" } else { "" };
+    format!("{}\\{left_out}{end}", parts[0]).into()
 }
 
 #[cfg(test)]
@@ -216,5 +225,14 @@ mod tests {
             show(Path::new(r"C:\Users\someone\AppData\Local\Programs\Earcup")),
             "C:\\\u{2026}\\Local\\Programs\\Earcup"
         );
+        assert_eq!(
+            show(Path::new(r"D:\Things\Programs that I hardly ever use\Earcup")),
+            "D:\\\u{2026}\\Programs that I ha\u{2026}\\Earcup"
+        );
+        assert_eq!(
+            show(Path::new(r"D:\Programs that I hardly ever use\Earcup")),
+            "D:\\Programs that I ha\u{2026}\\Earcup"
+        );
+        assert_eq!(show(Path::new("C:\\Users\\someone\\תוכנות\\Earcup")).chars().count(), 30);
     }
 }

@@ -24,11 +24,11 @@ Drag the waves to set how much of the outside you hear. Drag the speakers out of
 | Devices | Connect, disconnect, remove, pair, stay on two at once |
 | Headphones | Name, battery, firmware version, serial number, power off |
 
-Firmware updates and anything behind a Bose account still need the phone app.
+All of it works from the keyboard as well. Firmware updates and anything behind a Bose account still need the phone app.
 
 ## Will it work with mine?
 
-Pair your headphones in Windows and open Earcup. It finds them by itself, asks what they support and leaves out the rest.
+Pair your headphones in Windows and open Earcup. It finds them by itself, asks what they support and leaves out the rest. If the connection drops, it comes back on its own.
 
 | Model | So far |
 |---|---|
