@@ -1,7 +1,7 @@
 import { AboutSlint } from "std-widgets.slint";
 import { Ink } from "theme.slint";
 import { Headset, ModeRow, ModeEdit, Phase } from "state.slint";
-import { Button, CarefulButton, Choice, CoffeeButton, Dropdown, Fader, Hint, Keyboard, Keys, Label, Row, Scale, SwitchRow, TextField } from "controls.slint";
+import { Button, CarefulButton, Choice, KiwiButton, Dropdown, Fader, Hint, Keyboard, Keys, Label, Row, Scale, SwitchRow, TextField } from "controls.slint";
 
 component Gap inherits Rectangle {
     in property <length> size: 24px;
@@ -585,7 +585,7 @@ export component AboutPage inherits VerticalLayout {
                 }
             }
         }
-        CoffeeButton { clicked => { Headset.open-page("https://buymeacoffee.com/yam333"); } }
+        KiwiButton { clicked => { Headset.open-page("https://buymeacoffee.com/yam333"); } }
     }
     Gap { size: 10px; }
     Hint {

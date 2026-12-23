@@ -84,8 +84,8 @@ Earcup is free. If it spared you a trip to your phone:
 
 <a href="https://buymeacoffee.com/yam333">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/coffee-dark.svg">
-    <img alt="Buy me a kiwi" src="docs/coffee-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/kiwi-dark.svg">
+    <img alt="Buy me a kiwi" src="docs/kiwi-light.svg">
   </picture>
 </a>
 
