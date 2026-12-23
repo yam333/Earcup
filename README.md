@@ -15,14 +15,14 @@ Drag the waves to set how much of the outside you hear. Drag the speakers out of
 
 ## What it controls
 
-| | |
+| Part | What you can do |
 |---|---|
-| **Modes** | Switch, make, edit, rename and delete them, and pick the ones the button steps through |
-| **Noise** | Cancelling level, Wind Block, ActiveSense |
-| **Sound** | Immersive audio and its front, equalizer, volume, Self Voice |
-| **Habits** | Shortcut, auto-off, pause when taken off, answer when put on, voice prompts and their language |
-| **Devices** | Connect, disconnect, remove, pair, stay on two at once |
-| **Headphones** | Name, battery, firmware version, serial number, power off |
+| Modes | Switch, make, edit, rename and delete them, and pick the ones the button steps through |
+| Noise | Cancelling level, Wind Block, ActiveSense |
+| Sound | Immersive audio and its front, equalizer, volume, Self Voice |
+| Habits | Shortcut, auto-off, pause when taken off, answer when put on, voice prompts and their language |
+| Devices | Connect, disconnect, remove, pair, stay on two at once |
+| Headphones | Name, battery, firmware version, serial number, power off |
 
 Firmware updates and anything behind a Bose account still need the phone app.
 
@@ -30,7 +30,7 @@ Firmware updates and anything behind a Bose account still need the phone app.
 
 Pair your headphones in Windows and open Earcup. It finds them by itself, asks what they support and leaves out the rest.
 
-| | |
+| Model | So far |
 |---|---|
 | QuietComfort Ultra Headphones (1st gen) | Works. The Devices page and power off haven't been tried on a real pair yet. |
 | QC Ultra 2nd gen, QC Ultra Earbuds 2nd gen, NC 700, QC 35 II | Only tried on simulated ones |
@@ -42,12 +42,12 @@ It says "Line busy"? The headphones take one app at a time. Close the Bose app o
 
 ## Getting it
 
-| | |
+| Way | How |
 |---|---|
-| **Setup** | [Earcup-Setup.exe](https://github.com/yam333/earcup/releases/latest/download/Earcup-Setup.exe) installs for your account, without an administrator password. Remove it in Windows Settings like any other app. |
-| **Portable** | [Earcup.exe](https://github.com/yam333/earcup/releases/latest/download/Earcup.exe) runs from wherever you put it and installs nothing. |
-| **Cargo** | `cargo install --git https://github.com/yam333/earcup earcup` |
-| **Source** | See [below](#building-it). |
+| Setup | [Earcup-Setup.exe](https://github.com/yam333/earcup/releases/latest/download/Earcup-Setup.exe) installs for your account, without an administrator password. Remove it in Windows Settings like any other app. |
+| Portable | [Earcup.exe](https://github.com/yam333/earcup/releases/latest/download/Earcup.exe) runs from wherever you put it and installs nothing. |
+| Cargo | `cargo install --git https://github.com/yam333/earcup earcup` |
+| Source | See [below](#building-it). |
 
 The downloads aren't signed, so Windows may say it protected your PC. *More info*, then *Run anyway* gets past that. GitHub builds them from the tagged source, which you can check with `gh attestation verify Earcup-Setup.exe --repo yam333/earcup`.
 
