@@ -5,7 +5,7 @@
 
 Bose has an app for Android and iPhone, and none for Windows. Earcup is one. It talks to the headphones over the Bluetooth connection your PC already has, and saves every change on the headphones themselves.
 
-**[Download the setup](https://github.com/yam333/earcup/releases/latest/download/Earcup-Setup.exe)** for Windows 10 and 11, or see the [other ways to get it](#getting-it).
+**[Download the setup](https://github.com/yam333/Earcup/releases/latest/download/Earcup-Setup.exe)** for Windows 10 and 11, or see the [other ways to get it](#getting-it).
 
 ![A mode that blocks most of the outside, with the speakers standing in front of the listener](docs/modes.png)
 
@@ -36,7 +36,7 @@ Pair your headphones in Windows and open Earcup. It finds them by itself, asks w
 | QC Ultra 2nd gen, QC Ultra Earbuds 2nd gen, NC 700, QC 35 II | Only tried on simulated ones |
 | Anything else in the Bose app | Should work at least in part |
 
-If yours isn't the first row, [tell me how it went](https://github.com/yam333/earcup/issues/new?template=my-model.yml).
+If yours isn't the first row, [tell me how it went](https://github.com/yam333/Earcup/issues/new?template=my-model.yml).
 
 It says "Line busy"? The headphones take one app at a time. Close the Bose app on your phone.
 
@@ -44,20 +44,20 @@ It says "Line busy"? The headphones take one app at a time. Close the Bose app o
 
 | Way | How |
 |---|---|
-| Setup | [Earcup-Setup.exe](https://github.com/yam333/earcup/releases/latest/download/Earcup-Setup.exe) installs for your account, without an administrator password. Remove it in Windows Settings like any other app. |
-| Portable | [Earcup.exe](https://github.com/yam333/earcup/releases/latest/download/Earcup.exe) runs from wherever you put it and installs nothing. |
-| Cargo | `cargo install --git https://github.com/yam333/earcup earcup` |
+| Setup | [Earcup-Setup.exe](https://github.com/yam333/Earcup/releases/latest/download/Earcup-Setup.exe) installs for your account, without an administrator password. Remove it in Windows Settings like any other app. |
+| Portable | [Earcup.exe](https://github.com/yam333/Earcup/releases/latest/download/Earcup.exe) runs from wherever you put it and installs nothing. |
+| Cargo | `cargo install --git https://github.com/yam333/Earcup earcup` |
 | Source | See [below](#building-it). |
 
-The downloads aren't signed, so Windows may say it protected your PC. *More info*, then *Run anyway* gets past that. GitHub builds them from the tagged source, which you can check with `gh attestation verify Earcup-Setup.exe --repo yam333/earcup`.
+The downloads aren't signed, so Windows may say it protected your PC. *More info*, then *Run anyway* gets past that. GitHub builds them from the tagged source, which you can check with `gh attestation verify Earcup-Setup.exe --repo yam333/Earcup`.
 
 ## Building it
 
 You need [Rust](https://rustup.rs) 1.95 or newer and the Visual C++ build tools.
 
 ```
-git clone https://github.com/yam333/earcup
-cd earcup
+git clone https://github.com/yam333/Earcup
+cd Earcup
 cargo run --release
 ```
 

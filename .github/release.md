@@ -5,5 +5,5 @@ Windows 10 or 11, 64-bit. The files aren't signed, so Windows may show a blue "W
 GitHub built both files from this tag. To check that:
 
 ```
-gh attestation verify Earcup-Setup.exe --repo yam333/earcup
+gh attestation verify Earcup-Setup.exe --repo yam333/Earcup
 ```
