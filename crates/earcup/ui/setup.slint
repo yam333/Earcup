@@ -99,7 +99,18 @@ export component Setup inherits Window {
     property <float> worn: root.on;
     animate worn { duration: Ink.slow; easing: ease-in-out; }
 
+    // Each page puts its buttons where the last one had them. The second half
+    // of a double-click would press one nobody has read yet.
+    property <bool> settled: true;
+    changed step => { root.settled = false; settling.restart(); }
+    settling := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => { self.stop(); root.settled = true; }
+    }
+
     function next() {
+        if !root.settled { return; }
         if root.step == Step.hello {
             if root.removing { root.begin(); } else { root.step = Step.where; }
         } else if root.step == Step.where || root.step == Step.stuck {
@@ -221,7 +232,7 @@ export component Setup inherits Window {
                 height: 46px;
                 text: "Back";
                 plain: true;
-                clicked => { root.step = root.step == Step.where ? Step.hello : Step.where; }
+                clicked => { if root.settled { root.step = root.step == Step.where ? Step.hello : Step.where; } }
             }
             if root.step == Step.stuck || (root.step == Step.done && !root.removing): Button {
                 height: 46px;

@@ -2,7 +2,7 @@
 //! file is called "Earcup Setup", and removes itself with `--uninstall`.
 //! `--quiet` does either without a window.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 use std::thread;
@@ -14,6 +14,11 @@ use slint::{CloseRequestResponse, ComponentHandle, PlatformError, Timer};
 use crate::desktop;
 use crate::install::{self, Plan};
 use crate::view::ui::{Ink, Setup, Step};
+
+thread_local! {
+    /// While the folder dialog is open.
+    static PICKING: Cell<bool> = const { Cell::new(false) };
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Job {
@@ -64,12 +69,17 @@ pub fn run(job: Job) -> Result<(), PlatformError> {
     window.on_change_folder({
         let (weak, plan) = (window.as_weak(), plan.clone());
         move || {
+            // One dialog is enough, however often the button is clicked.
+            if PICKING.replace(true) {
+                return;
+            }
             let from = plan.borrow().folder.clone();
             let owner = desktop::window_in_front();
             let weak = weak.clone();
             thread::spawn(move || {
                 let picked = install::pick_folder(owner, &from).map(install::own_folder);
                 let _ = weak.upgrade_in_event_loop(move |window| {
+                    PICKING.set(false);
                     if let Some(folder) = picked {
                         window.invoke_picked(folder.display().to_string().into());
                     }

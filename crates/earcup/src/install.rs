@@ -98,6 +98,7 @@ pub fn install(plan: &Plan, mut step: impl FnMut(&str)) -> Result<(), String> {
 
     step("Copying the program");
     let program = plan.folder.join(PROGRAM);
+    let new_here = !program.exists();
     copy_to(&program).map_err(|error| match error.kind() {
         ErrorKind::PermissionDenied => {
             "Windows doesn't allow changes in that folder. Go back and pick another one.".into()
@@ -106,14 +107,26 @@ pub fn install(plan: &Plan, mut step: impl FnMut(&str)) -> Result<(), String> {
         _ => format!("The program could not be copied. Windows says: {error}"),
     })?;
 
-    step("Placing the shortcuts");
-    for (wanted, file) in [(plan.start_menu, start_menu()), (plan.desktop, desktop_shortcut())] {
-        let done = if wanted { place_shortcut(&file, &program) } else { remove_shortcut(&file) };
-        done.map_err(|error| format!("The shortcut could not be placed. Windows says: {error}"))?;
-    }
-
-    step("Adding it to your apps");
-    register(plan, &program).map_err(|error| format!("Windows would not list the app. It says: {error}"))?;
+    let mut rest = || {
+        step("Placing the shortcuts");
+        for (wanted, file) in [(plan.start_menu, start_menu()), (plan.desktop, desktop_shortcut())] {
+            let done = if wanted { place_shortcut(&file, &program) } else { remove_shortcut(&file) };
+            done.map_err(|error| format!("The shortcut could not be placed. Windows says: {error}"))?;
+        }
+        step("Adding it to your apps");
+        register(plan, &program).map_err(|error| format!("Windows would not list the app. It says: {error}"))
+    };
+    // Nothing lists a program that was only half installed, so nobody would
+    // find it to remove it.
+    rest().inspect_err(|_: &String| {
+        if new_here {
+            for file in [start_menu(), desktop_shortcut()].iter().filter(|file| leads_to(file, &program)) {
+                let _ = fs::remove_file(file);
+            }
+            let _ = fs::remove_file(&program);
+            let _ = fs::remove_dir(&plan.folder);
+        }
+    })?;
 
     // It was somewhere else before.
     if let Some(old) = before.filter(|old| !same_file(&old.join(PROGRAM), &program)) {
@@ -125,10 +138,11 @@ pub fn install(plan: &Plan, mut step: impl FnMut(&str)) -> Result<(), String> {
 
 pub fn remove(mut step: impl FnMut(&str)) -> Result<(), String> {
     let _com = Com::start();
-    let Some(there) = installed() else {
+    let Some(folder) = read("InstallLocation").map(PathBuf::from) else {
         return Err("Earcup isn't installed on this PC.".into());
     };
-    let folder = there.plan.folder;
+    // Windows keeps a folder that a program was started in.
+    let _ = env::set_current_dir(env::temp_dir());
     if desktop::app_is_open() {
         step("Closing Earcup");
         if !desktop::close_app() {
@@ -144,7 +158,14 @@ pub fn remove(mut step: impl FnMut(&str)) -> Result<(), String> {
     step("Deleting the program");
     let program = folder.join(PROGRAM);
     let itself = env::current_exe().is_ok_and(|running| same_file(&running, &program));
-    let gone = if itself { move_out_of(&folder, &program) } else { fs::remove_file(&program) };
+    let gone = if itself {
+        move_out_of(&folder, &program)
+    } else if program.exists() {
+        fs::remove_file(&program)
+    } else {
+        // Somebody deleted it by hand. The rest still has to go.
+        Ok(())
+    };
     gone.map_err(|error| format!("The program could not be deleted. Windows says: {error}"))?;
     // Stays if there is anything else in it.
     let _ = fs::remove_dir(&folder);
@@ -273,7 +294,8 @@ fn leads_to(file: &Path, program: &Path) -> bool {
         let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
         windows::core::Result::Ok(PathBuf::from(String::from_utf16_lossy(&path[..end])))
     };
-    file.exists() && target().is_ok_and(|target| target == program)
+    // Windows writes the long form of a folder like RUNNER~1 into a shortcut.
+    file.exists() && target().is_ok_and(|target| target == program || same_file(&target, program))
 }
 
 fn register(plan: &Plan, program: &Path) -> io::Result<()> {
@@ -340,6 +362,8 @@ fn check(status: u32) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+
     use super::*;
 
     #[test]
@@ -347,6 +371,14 @@ mod tests {
         assert_eq!(own_folder(r"D:\Tools".into()), Path::new(r"D:\Tools\Earcup"));
         assert_eq!(own_folder(r"D:\Tools\earcup".into()), Path::new(r"D:\Tools\earcup"));
         assert_eq!(own_folder(r"D:\".into()), Path::new(r"D:\Earcup"));
+    }
+
+    /// The old form of a path, with names of at most eight letters. The same
+    /// path on a drive that doesn't keep those.
+    fn short(path: &Path) -> PathBuf {
+        let mut text = [0u16; 1024];
+        let length = unsafe { GetShortPathNameW(&HSTRING::from(path), Some(&mut text)) } as usize;
+        PathBuf::from(String::from_utf16_lossy(&text[..length]))
     }
 
     #[test]
@@ -360,6 +392,7 @@ mod tests {
         assert!(leads_to(&link, &program));
         assert!(!leads_to(&link, &folder.join("Other.exe")));
         assert!(!leads_to(&folder.join("missing.lnk"), &program));
+        assert!(leads_to(&link, &short(&program)));
         assert!(!folder.join("Earcup.new").exists());
         fs::remove_dir_all(&folder).unwrap();
     }
